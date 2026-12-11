@@ -1,0 +1,63 @@
+# Déploiement GitHub Pages des trois pages autonomes de dist/ (§3, §13).
+#
+# Le site publié est le CONTENU de dist/, pas le dépôt : la racine du site est donc la page
+# d'accueil en constellation (dist/index.html), et les deux documentations sont à côté d'elle.
+# Les liens entre les trois pages sont relatifs, le site marche donc tel quel sous le
+# sous-chemin d'un site de projet (…github.io/WindowsAuthentication/).
+#
+# Aucune dépendance npm à installer (§3 : zéro dépendance), donc pas de npm ci ni de cache :
+# la seule commande de construction est « node build.mjs ».
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Un seul déploiement à la fois, sans annuler celui qui est en cours.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # §13, étape 1 : les deux suites doivent être entièrement vertes avant toute livraison.
+      # Placées avant la construction, elles font du déploiement la porte de sortie du projet :
+      # une formule fausse ou une incohérence de scénario arrête la publication.
+      - name: Vérifier la cryptographie (vecteurs officiels, §10.3)
+        run: node tests/crypto.test.mjs
+
+      - name: Vérifier la cohérence des scénarios (§12)
+        run: node tests/scenarios.test.mjs
+
+      - name: Construire les trois pages
+        run: node build.mjs
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

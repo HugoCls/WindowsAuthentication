@@ -1,0 +1,6 @@
+# Généré par node build.mjs : le site publié est reconstruit par le workflow Pages à chaque
+# poussée, donc les pages assemblées n'ont pas à vivre dans l'historique (§3 : « dist/index.html
+# généré, ne jamais l'éditer à la main »). vendor/ reste suivi, lui : c'est l'entrée du build.
+dist/
+
+.DS_Store
