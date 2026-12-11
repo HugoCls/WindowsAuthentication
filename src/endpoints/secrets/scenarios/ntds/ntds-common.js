@@ -23,6 +23,12 @@ import {
   unsealStoreKeyRepeatMd5,
 } from "../../../../shared/crypto/winstores.js";
 
+// Noms de phase partagés par les deux voies d'accès, même grammaire que la SAM et le LSA :
+// le secret aléatoire qui préexiste, l'écriture, la relecture niveau par niveau.
+export const PHASE_NTDS_GEN = "Génération du PEK";
+export const PHASE_NTDS_ECRITURE = "Écriture de l'attribut";
+export const PHASE_NTDS_LECTURE = "Déchiffrement de l'attribut";
+
 export function ntdsFixtures(seed, variant) {
   const prng = createPrng(seed);
   const bootkey = descrambleBootkey(prng.nextBytes(4), prng.nextBytes(4), prng.nextBytes(4), prng.nextBytes(4));
@@ -123,7 +129,7 @@ function padTo16(bytes) {
 
 export function ntdsStepPekRandom(c, phase) {
   return {
-    title: "Une clé pour le domaine",
+    title: "Un PEK aléatoire",
     phase,
     phrase:
       "Le PEK est tiré au hasard à la création du domaine. C'est lui, et lui seul, qui protège les secrets de tous les comptes.",
@@ -134,20 +140,86 @@ export function ntdsStepPekRandom(c, phase) {
     message: null,
     envelopes: [],
     keys: ["pek"],
-    compute: () => [{ label: "PEK (valeur fictive)", bytes: c.f.pek, keyId: "pek" }],
+    compute: () => [
+      {
+        label: "PEK en clair (valeur fictive, 16 o)",
+        bytes: c.f.pek,
+        keyId: "pek",
+        note: "Tiré au hasard : il ne se calcule pas depuis le bootkey, qui ne sert qu'à le ranger à l'abri.",
+      },
+    ],
+  };
+}
+
+// Le bootkey du contrôleur, lu dans sa ruche SYSTEM : la pièce qui n'est pas dans NTDS.dit.
+// Réservé à la voie fichier, seule à posséder l'acteur « system » (la voie réplication ne voit
+// jamais ce niveau, c'est tout son intérêt).
+export function ntdsStepBootkeyDc(c, phase) {
+  return {
+    title: "Le bootkey du contrôleur",
+    phase,
+    phrase:
+      "Le bootkey du DC est dispersé en clair dans quatre noms de classe de sa ruche SYSTEM, comme sur n'importe quel poste.",
+    detail:
+      "Une seule clé de démarrage par machine, contrôleur de domaine compris, et elle scelle ici le PEK au lieu d'une clé de SAM. C'est elle la seconde pièce du dump hors ligne : elle ne vit pas dans NTDS.dit, donc une copie du seul fichier de base ne mène à rien.",
+    formula:
+      "\\key{bootkey} = \\operatorname{descramble}(\\mathsf{JD} \\cat \\mathsf{Skew1} \\cat \\mathsf{GBG} \\cat \\mathsf{Data})",
+    actors: ["system"],
+    message: null,
+    envelopes: [],
+    keys: ["bootkey"],
+    compute: () => [
+      { label: "bootkey du DC", bytes: c.f.bootkey, keyId: "bootkey", note: "En clair dans la ruche, seulement dispersé : rien n'est chiffré ici." },
+    ],
+  };
+}
+
+// Le scellement du PEK, côté écriture : pendant du desscellement plus bas.
+export function ntdsStepPekSealed(c, phase) {
+  const legacy = c.legacy;
+  return {
+    title: "Le PEK est scellé",
+    phase,
+    phrase: legacy
+      ? "Le PEK part dans l'attribut pekList, chiffré en RC4 sous un condensat du bootkey et du sel répété mille fois."
+      : "Le PEK part dans l'attribut pekList, chiffré en AES-128-CBC sous le bootkey, le sel servant d'IV.",
+    detail:
+      "Même forme que la clé LSA, et non que celle de la SAM : le sel entre mille fois dans le condensat en version héritée, et il n'y a pas de somme de contrôle. Noter le sens de la relation, c'est le même partout dans cet endpoint : le bootkey SCELLE le PEK, il ne le produit pas. Le PEK vit dans le fichier, le bootkey dans la ruche SYSTEM : deux pièces, deux fichiers.",
+    formula: legacy
+      ? "\\mathsf{pekList} \\ni \\operatorname{RC4}\\big(\\operatorname{MD5}(\\key{bootkey} \\cat \\mathsf{sel}^{\\times 1000}),\\ \\key{pek}\\big)"
+      : "\\mathsf{pekList} \\ni \\operatorname{AES\\text{-}CBC}(\\key{bootkey},\\ \\mathrm{IV} = \\mathsf{sel},\\ \\key{pek})",
+    actors: ["system", "ntds"],
+    message: { from: "system", to: "ntds", label: "bootkey du DC" },
+    envelopes: [
+      {
+        key: "pek",
+        label: "pekList (tête de l'annuaire)",
+        opened: false,
+        fn: legacy ? "RC4 (clé = MD5 ×1000)" : "AES-128-CBC",
+        fields: ["sel", legacy ? "sel condensé 1000 fois" : "IV = sel", { key: "pek", label: "PEK" }],
+      },
+    ],
+    keys: ["bootkey", "pek"],
+    compute: () => [
+      {
+        label: "PEK chiffré, tel que stocké",
+        bytes: c.f.storedPek,
+        keyId: "pek",
+        note: "Contenu simplifié, pas la structure exacte de l'attribut pekList.",
+      },
+    ],
   };
 }
 
 export function ntdsStepPekUnderBootkey(c, phase) {
   const legacy = c.legacy;
   return {
-    title: "Le PEK sous le bootkey",
+    title: "Le bootkey ouvre pekList",
     phase,
-    phrase: legacy
-      ? "Dans le fichier, le PEK est chiffré en RC4 sous un condensat du bootkey du contrôleur de domaine et du sel répété mille fois."
-      : "Dans le fichier, le PEK est chiffré en AES-128-CBC avec le bootkey du contrôleur de domaine, le sel servant d'IV.",
+    phrase:
+      "Deuxième niveau : le bootkey et le sel déchiffrent l'attribut pekList, qui rend le PEK du domaine.",
     detail:
-      "Même idée que la clé de la SAM sur un poste, et même endroit pour la clé qui l'ouvre, la ruche SYSTEM, mais pas la même fonction : le PEK suit la forme du LSA, le sel entrant mille fois dans le condensat. Surtout, le PEK n'est pas calculé depuis le bootkey, il est seulement rangé chiffré sous lui. D'où le prérequis à deux pièces : une copie de NTDS.dit sans la ruche SYSTEM du DC est inexploitable.",
+      "Compare la valeur obtenue à celle du premier calcul de cette situation : elles sont identiques, c'est la démonstration que le PEK est une donnée stockée et non un calcul à partir du bootkey. D'où le prérequis à deux pièces : une copie de NTDS.dit sans la ruche SYSTEM du DC est inexploitable, et inversement.",
     formula: legacy
       ? "\\key{pek} = \\operatorname{RC4}^{-1}\\big(\\operatorname{MD5}(\\key{bootkey} \\cat \\mathsf{sel}^{\\times 1000}),\\ \\mathsf{PEK}_{\\text{chiffré}}\\big)"
       : "\\key{pek} = \\operatorname{AES\\text{-}CBC}^{-1}(\\key{bootkey},\\ \\mathrm{IV} = \\mathsf{sel},\\ \\mathsf{PEK}_{\\text{chiffré}})",
@@ -156,7 +228,7 @@ export function ntdsStepPekUnderBootkey(c, phase) {
     envelopes: [
       {
         key: "pek",
-        label: "PEK stocké (attribut pekList)",
+        label: "pekList (tête de l'annuaire)",
         opened: true,
         fn: legacy ? "RC4 (clé = MD5 ×1000)" : "AES-128-CBC",
         fields: ["sel", legacy ? "sel condensé 1000 fois" : "IV = sel"],
@@ -167,12 +239,38 @@ export function ntdsStepPekUnderBootkey(c, phase) {
       const opened = legacy
         ? unsealStoreKeyRepeatMd5(c.f.bootkey, c.f.pekSalt, c.f.storedPek)
         : decryptStoreKeyModern(c.f.bootkey, c.f.pekSalt, c.f.storedPek);
+      const same = bytesToHex(opened) === bytesToHex(c.f.pek);
       return [
-        { label: "bootkey du DC", bytes: c.f.bootkey, keyId: "bootkey" },
-        { label: "PEK chiffré, tel que stocké", bytes: c.f.storedPek, keyId: "pek", note: "Contenu simplifié, pas la structure exacte du fichier." },
-        { label: "PEK déchiffré", bytes: opened, keyId: "pek" },
+        { label: "pekList chiffré, lu dans le fichier", bytes: c.f.storedPek, keyId: "pek" },
+        {
+          label: "Niveau 2 : PEK",
+          bytes: opened,
+          keyId: "pek",
+          note: same
+            ? "Identique à la valeur aléatoire du départ : c'est bien une valeur stockée, pas un calcul."
+            : "Différent : le bootkey ne correspond pas.",
+        },
       ];
     },
+  };
+}
+
+// Niveau 1 de la relecture hors ligne. La voie réplication n'a pas cette étape : elle ne voit
+// jamais le bootkey, et c'est la différence de fond entre les deux situations.
+export function ntdsStepBootkeyLevel1(c, phase) {
+  return {
+    title: "SYSTEM rend le bootkey",
+    phase,
+    phrase:
+      "La relecture descend trois niveaux sur le poste d'analyse. Premier niveau : le bootkey, lu dans la ruche SYSTEM du DC.",
+    detail:
+      "Rien dans cette chaîne ne dépend du contrôleur d'origine : ni son matériel, ni un TPM, ni son horloge. Une base copiée aujourd'hui s'ouvre dans dix ans, tant que la ruche SYSTEM l'accompagne. C'est aussi pourquoi une sauvegarde qui emporte les deux fichiers vaut le domaine entier.",
+    formula: "\\mathsf{SYSTEM} \\rightarrow \\key{bootkey} \\quad \\text{(en clair, dispersé)}",
+    actors: ["analyse", "system", "ntds"],
+    message: { from: "ntds", to: "analyse", label: "base + SYSTEM copiées" },
+    envelopes: [],
+    keys: ["bootkey"],
+    compute: () => [{ label: "Niveau 1 : bootkey", bytes: c.f.bootkey, keyId: "bootkey" }],
   };
 }
 
@@ -224,13 +322,17 @@ export function ntdsStepTwoLayers(c, phase) {
   };
 }
 
-export function ntdsStepAttributeContent(c, phase) {
+// `opts.level` : sur la voie fichier, cette étape est le troisième niveau de la chaîne et le dit.
+// Sur la voie réplication, il n'y a pas de niveau à compter, le contrôleur a déjà tout fait.
+export function ntdsStepAttributeContent(c, phase, opts = {}) {
   const { attribute, reversible, legacy, cipherOp } = c;
+  const level = opts.level === true;
   return {
-    title: "Ce que l'attribut contient",
+    title: level ? "Le PEK ouvre l'attribut" : "Ce que l'attribut contient",
     phase,
-    phrase:
-      attribute === "unicodepwd"
+    phrase: level
+      ? `Troisième niveau : le PEK déchiffre ${c.attributeLabel}${c.ridLayer ? ", puis la couche DES par RID tombe" : ""}. Le contenu est là.`
+      : attribute === "unicodepwd"
         ? "Déchiffré, l'attribut rend le NT hash du compte : le même objet que dans la SAM d'un poste, utilisable de la même façon."
         : attribute === "history"
           ? "Déchiffré, l'attribut rend la liste des anciens NT hash du compte, dans l'ordre, jusqu'à la limite fixée par la stratégie."
@@ -273,7 +375,11 @@ export function ntdsStepAttributeContent(c, phase) {
         : decryptPekLayerModern(c.f.pek, c.f.recordSalt, c.storedNt);
       const recovered = c.ridLayer ? removeRidDesLayer(c.rid, underPek) : underPek;
       const fields = [
-        { label: "Valeur déchiffrée", bytes: recovered, keyId: c.ridLayer ? "nt_alice" : "aes256_alice" },
+        {
+          label: level ? "Niveau 3 : valeur déchiffrée" : "Valeur déchiffrée",
+          bytes: recovered,
+          keyId: c.ridLayer ? "nt_alice" : "aes256_alice",
+        },
       ];
       if (attribute === "unicodepwd") {
         fields.push({

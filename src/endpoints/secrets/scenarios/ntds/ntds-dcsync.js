@@ -29,7 +29,7 @@ export const scenarioNtdsDcsync = {
       "Au repos, la base reste protégée par le PEK et ses deux couches, comme dans le fichier.",
       "Le compte demande les attributs d'un objet au service d'annuaire (GetNCChanges).",
       "Le contrôleur retire la couche du PEK et renvoie les attributs sous la clé de session.",
-      "On obtient les mêmes secrets qu'avec le fichier, sans aucun accès au disque.",
+      "On obtient les mêmes secrets qu'avec le fichier, sans jamais voir le bootkey ni le PEK.",
     ],
   },
 
@@ -108,8 +108,25 @@ export const scenarioNtdsDcsync = {
       keys: ["sk_svc", "nt_alice", "k_krbtgt"],
     });
 
+    // Pas de niveaux à compter ici : le contrôleur a déjà retiré la couche du PEK, d'où
+    // `level` laissé à faux (la voie fichier, elle, numérote ses trois niveaux, §15.4).
     steps.push(ntdsStepAttributeContent(c, "Ce que tu obtiens"));
     if (c.reversible) steps.push(ntdsStepReversible(c, "Ce que tu obtiens"));
+
+    steps.push({
+      title: "Deux voies, deux chaînes",
+      phase: "Ce que tu obtiens",
+      phrase:
+        "La voie fichier descend trois niveaux sur le poste d'analyse. Ici, les deux premiers sont faits par le contrôleur.",
+      detail:
+        "C'est la comparaison à retenir entre les deux situations de ce magasin. Hors ligne, il faut les deux pièces et on rejoue toute la chaîne, bootkey compris. Par la réplication, on ne voit jamais ni le bootkey ni le PEK : le contrôleur retire lui-même cette couche et renvoie les attributs sous la clé de session, il ne reste que la couche DES par RID à défaire. Ce qui protège ce chemin n'est donc pas un secret cryptographique, mais une liste de droits sur l'annuaire, ce qui s'audite au lieu de se casser.",
+      formula:
+        "\\begin{aligned} \\text{hors ligne} :\\ & \\key{bootkey} \\rightarrow \\key{pek} \\rightarrow \\mathsf{attribut} \\\\ \\text{réplication} :\\ & \\text{droits} \\rightarrow \\text{clé de session} \\rightarrow \\mathsf{attribut} \\end{aligned}",
+      actors: ["client", "dc01", "ntds"],
+      message: null,
+      envelopes: [],
+      keys: ["bootkey", "pek", "sk_svc", "nt_alice"],
+    });
 
     steps.push(ntdsStepKrbtgt("Conséquences"));
     return steps;

@@ -5,13 +5,19 @@
 import {
   NTDS_TOGGLES,
   NTDS_KEY_TREE,
+  PHASE_NTDS_ECRITURE,
+  PHASE_NTDS_GEN,
+  PHASE_NTDS_LECTURE,
   ntdsContext,
-  ntdsStepPekRandom,
-  ntdsStepPekUnderBootkey,
-  ntdsStepTwoLayers,
   ntdsStepAttributeContent,
-  ntdsStepReversible,
+  ntdsStepBootkeyDc,
+  ntdsStepBootkeyLevel1,
   ntdsStepKrbtgt,
+  ntdsStepPekRandom,
+  ntdsStepPekSealed,
+  ntdsStepPekUnderBootkey,
+  ntdsStepReversible,
+  ntdsStepTwoLayers,
 } from "./ntds-common.js";
 
 export const scenarioNtdsFile = {
@@ -67,28 +73,29 @@ export const scenarioNtdsFile = {
       keys: ["bootkey"],
     });
 
-    steps.push(ntdsStepPekRandom(c, "Clé du domaine"));
-    steps.push(ntdsStepPekUnderBootkey(c, "Clé du domaine"));
-    steps.push(ntdsStepTwoLayers(c, "Au repos"));
-    steps.push(ntdsStepAttributeContent(c, "Au repos"));
-    if (c.reversible) steps.push(ntdsStepReversible(c, "Au repos"));
+    // Même grammaire que la SAM et le LSA : le secret aléatoire qui préexiste, son scellement,
+    // l'écriture de l'attribut, puis la relecture niveau par niveau (§15.1, §15.2).
+    steps.push(ntdsStepPekRandom(c, PHASE_NTDS_GEN));
+    steps.push(ntdsStepBootkeyDc(c, PHASE_NTDS_GEN));
+    steps.push(ntdsStepPekSealed(c, PHASE_NTDS_GEN));
+    steps.push(ntdsStepTwoLayers(c, PHASE_NTDS_ECRITURE));
+    steps.push(ntdsStepBootkeyLevel1(c, PHASE_NTDS_LECTURE));
+    steps.push(ntdsStepPekUnderBootkey(c, PHASE_NTDS_LECTURE));
+    steps.push(ntdsStepAttributeContent(c, PHASE_NTDS_LECTURE, { level: true }));
+    if (c.reversible) steps.push(ntdsStepReversible(c, PHASE_NTDS_LECTURE));
 
     steps.push({
-      title: "Le fichier s'ouvre ailleurs",
-      phase: "Lecture",
+      title: "Trois niveaux, deux fichiers",
+      phase: PHASE_NTDS_LECTURE,
       phrase:
-        "Avec les deux pièces copiées, la lecture se fait sur un poste d'analyse : bootkey depuis SYSTEM, puis PEK, puis chaque attribut.",
+        "Le premier niveau vient de la ruche SYSTEM, les deux autres du fichier de base. Séparés, ils ne valent rien.",
       detail:
-        "Rien dans cette chaîne ne dépend du contrôleur d'origine : ni son matériel, ni un TPM, ni son horloge. Une base copiée aujourd'hui s'ouvre dans dix ans, tant que la ruche SYSTEM l'accompagne, ce qui distingue NTDS.dit d'un secret lié au matériel. C'est aussi pourquoi une sauvegarde qui emporte les deux fichiers vaut le domaine entier.",
+        "Exactement la structure de la SAM sur un poste, avec un magasin cent fois plus précieux : le PEK remplace la clé du magasin, et un seul secret couvre tous les comptes du domaine au lieu des comptes locaux d'une machine. La protection est la même, et elle est structurelle : réunir les deux pièces suffit, il n'y a rien à casser.",
       formula:
-        "\\key{nt_alice} = \\operatorname{DES}^{-1}_{\\mathrm{RID}}\\big(\\operatorname{" +
-        c.cipherOp +
-        "}^{-1}(\\key{pek},\\ \\mathsf{attribut})\\big)",
-      actors: ["ntds", "analyse"],
-      message: { from: "ntds", to: "analyse", label: "base + SYSTEM copiées" },
-      envelopes: [
-        { key: "pek", label: `${c.attributeLabel} (${c.user})`, opened: true, fn: c.cipherName, fields: [`RID ${c.rid}`, { key: "nt_alice", label: "NT hash" }] },
-      ],
+        "\\begin{aligned} \\mathsf{SYSTEM}\\ \\text{du DC} &\\rightarrow \\key{bootkey} \\\\ \\mathsf{NTDS.dit},\\ \\mathsf{pekList} &\\rightarrow \\key{pek} \\\\ \\mathsf{NTDS.dit},\\ \\mathsf{attribut} &\\rightarrow \\key{nt_alice} \\end{aligned}",
+      actors: ["analyse", "system", "ntds"],
+      message: null,
+      envelopes: [],
       keys: ["bootkey", "pek", "nt_alice"],
     });
 

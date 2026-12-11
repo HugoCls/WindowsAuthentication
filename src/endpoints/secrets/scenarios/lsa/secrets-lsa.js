@@ -1,6 +1,6 @@
 // Secrets, LSA : les secrets de la machine au repos (§15.2). Clé LSA dérivée du bootkey, puis
 // un secret par entrée : mot de passe du compte machine, DPAPI_SYSTEM, mots de passe de service.
-import { asciiToBytes } from "../../../../shared/crypto/bytes.js";
+import { asciiToBytes, bytesToHex } from "../../../../shared/crypto/bytes.js";
 import { createPrng } from "../../../../shared/crypto/prng.js";
 import { descrambleBootkey } from "../../../../shared/crypto/winstores.js";
 import {
@@ -61,6 +61,14 @@ function lsaFixtures(seed, variant, secretId) {
   return { bootkey, policySalt, lsaKey, storedLsaKey, secretSalt, spec, value };
 }
 
+// Les quatre temps de la situation, affichés en bandes de phase (§5.15), même grammaire que la
+// SAM (§15.1) et DPAPI (§15.3) : le secret aléatoire qui préexiste, l'écriture, la relecture
+// niveau par niveau, puis ce que LSASS garde en plus en mémoire, qui est l'autre moitié du mode.
+const PHASE_LSA_GEN = "Génération de la clé LSA";
+const PHASE_LSA_ECRITURE = "Écriture d'un secret";
+const PHASE_LSA_LECTURE = "Déchiffrement d'un secret";
+const PHASE_LSA_MEMOIRE = "En session, dans LSASS";
+
 export const scenarioLsaSecrets = {
   id: "secrets-lsa-repos",
   mode: "lsa",
@@ -85,7 +93,8 @@ export const scenarioLsaSecrets = {
   actors: [
     { id: "system", label: "Ruche SYSTEM", family: "machine", icon: "server" },
     { id: "security", label: "Ruche SECURITY", family: "machine", icon: "server" },
-    { id: "lsass", label: "LSASS", family: "machine", icon: "client" },
+    { id: "lsass", label: "LSASS (mémoire)", family: "machine", icon: "client" },
+    { id: "analyse", label: "Lecture (ruches ou dump)", family: "machine", icon: "client" },
     { id: "dc01", label: "DC01 (domaine)", family: "dc", icon: "server" },
   ],
 
@@ -179,42 +188,57 @@ export const scenarioLsaSecrets = {
     });
 
     steps.push({
-      title: "La clé LSA se descelle",
-      phase: "Génération de la clé LSA",
+      title: "Le bootkey dort dans SYSTEM",
+      phase: PHASE_LSA_GEN,
       phrase:
-        "La clé qui protège tous les secrets de la machine est elle-même rangée chiffrée dans la ruche SECURITY, sous le bootkey.",
+        "Le bootkey est le même que pour la SAM : seize octets dispersés en clair dans quatre noms de classe de la ruche SYSTEM.",
       detail:
-        "Même IDÉE que la clé de la SAM, une clé propre au magasin rangée chiffrée sous le [[syskey_wiki|bootkey]], mais pas la même fonction : ici le sel entre dans le condensat répété mille fois, et il n'y a ni constante de chaîne ni somme de contrôle. Cette clé n'est pas calculée depuis le bootkey, elle est tirée au hasard : qui obtient les deux ruches, SYSTEM et SECURITY, obtient tous les secrets LSA, sans casser aucun chiffrement.",
+        "Une seule clé de démarrage par machine, et elle scelle les trois magasins locaux : la clé de la SAM, la clé LSA, et le PEK si la machine est contrôleur de domaine. C'est pourquoi la ruche SYSTEM revient dans chaque situation de cet endpoint, et pourquoi la copier est toujours la première pièce que cherche un outil d'analyse.",
+      formula:
+        "\\key{bootkey} = \\operatorname{descramble}(\\mathsf{JD} \\cat \\mathsf{Skew1} \\cat \\mathsf{GBG} \\cat \\mathsf{Data})",
+      actors: ["system"],
+      message: null,
+      envelopes: [],
+      keys: ["bootkey"],
+      compute: () => [{ label: "bootkey (le même que pour la SAM)", bytes: f.bootkey, keyId: "bootkey", note: "En clair dans la ruche, seulement dispersé : rien n'est chiffré ici." }],
+    });
+
+    steps.push({
+      title: "La clé LSA est scellée",
+      phase: PHASE_LSA_GEN,
+      phrase: legacy
+        ? "Le bootkey et un sel scellent la clé LSA en RC4, dans la valeur PolSecretEncryptionKey de la ruche SECURITY."
+        : "Le bootkey et un sel scellent la clé LSA en AES, dans la valeur PolEKList de la ruche SECURITY.",
+      detail:
+        "Même IDÉE que la clé de la SAM, une clé propre au magasin rangée chiffrée sous le [[syskey_wiki|bootkey]], mais pas la même fonction : ici le sel entre mille fois dans le condensat, et il n'y a ni constante de chaîne ni somme de contrôle. Noter le sens de la relation, c'est tout l'enjeu : le bootkey SCELLE cette clé, il ne la produit pas.",
       formula: legacy
-        ? "\\key{lsa_key} = \\operatorname{RC4}^{-1}\\big(\\operatorname{MD5}(\\key{bootkey} \\cat \\mathsf{sel}^{\\times 1000}),\\ \\mathsf{PolSecretEncryptionKey}\\big)"
-        : "\\key{lsa_key} = \\operatorname{AES}^{-1}\\big(\\operatorname{SHA\\text{-}256}(\\key{bootkey} \\cat \\mathsf{sel}^{\\times 1000}),\\ \\mathsf{PolEKList}\\big)",
+        ? "\\mathsf{PolSecretEncryptionKey} \\ni \\operatorname{RC4}\\big(\\operatorname{MD5}(\\key{bootkey} \\cat \\mathsf{sel}^{\\times 1000}),\\ \\key{lsa_key}\\big)"
+        : "\\mathsf{PolEKList} \\ni \\operatorname{AES}\\big(\\operatorname{SHA\\text{-}256}(\\key{bootkey} \\cat \\mathsf{sel}^{\\times 1000}),\\ \\key{lsa_key}\\big)",
       actors: ["system", "security"],
       message: { from: "system", to: "security", label: "bootkey" },
       envelopes: [
         {
           key: "lsa_key",
           label: legacy ? "PolSecretEncryptionKey" : "PolEKList",
-          opened: true,
+          opened: false,
           fn: legacy ? "RC4 (clé = MD5 ×1000)" : "AES (clé = SHA-256 ×1000)",
-          fields: ["sel de la ruche"],
+          fields: ["sel de la ruche", { key: "lsa_key", label: "clé LSA" }],
         },
       ],
       keys: ["bootkey", "lsa_key"],
-      compute: () => {
-        const opened = legacy
-          ? decryptLsaKeyLegacy(f.bootkey, f.policySalt, f.storedLsaKey)
-          : decryptLsaKeyModern(f.bootkey, f.policySalt, f.storedLsaKey);
-        return [
-          { label: "bootkey", bytes: f.bootkey, keyId: "bootkey" },
-          { label: "Clé LSA stockée (chiffrée)", bytes: f.storedLsaKey, keyId: "lsa_key", note: "Le sel est condensé mille fois avec le bootkey, c'est la forme réelle. Seule la structure binaire de la valeur de registre est simplifiée ici." },
-          { label: "Clé LSA déchiffrée", bytes: opened, keyId: "lsa_key" },
-        ];
-      },
+      compute: () => [
+        {
+          label: "Clé LSA chiffrée, telle que stockée",
+          bytes: f.storedLsaKey,
+          keyId: "lsa_key",
+          note: "Le sel est condensé mille fois avec le bootkey, c'est la forme réelle. Seule la structure binaire de la valeur de registre est simplifiée ici.",
+        },
+      ],
     });
 
     steps.push({
-      title: legacy ? "La clé LSA chiffre tout" : "Chaque secret a son sel",
-      phase: "Au repos",
+      title: legacy ? "La clé LSA chiffre tout" : "Un sel par entrée",
+      phase: PHASE_LSA_ECRITURE,
       phrase: legacy
         ? "Avant Vista, la clé LSA chiffre les secrets directement, en DES, par blocs de huit octets."
         : "Chaque entrée porte son propre sel, tiré au hasard : c'est lui, avec la clé LSA, qui donne la clé de ce secret.",
@@ -252,9 +276,65 @@ export const scenarioLsaSecrets = {
     });
 
     steps.push({
-      title: "Le secret choisi s'ouvre",
-      phase: "Au repos",
-      phrase: `Déchiffré, ${f.spec.name} donne ${f.spec.label.toLowerCase()}, en clair, tel que Windows s'en sert.`,
+      title: "SYSTEM rend le bootkey",
+      phase: PHASE_LSA_LECTURE,
+      phrase:
+        "La relecture descend trois niveaux. Premier niveau : le bootkey, lu dans la ruche SYSTEM, sans rien casser.",
+      detail:
+        "Deux voies pour en arriver là, et elles ne demandent pas la même chose : copier les deux ruches (sauvegarde, cliché de volume) pour les lire ailleurs, ou passer par un processus qui a déjà les droits SYSTEM sur la machine. Dans les deux cas, aucune des trois étapes qui suivent ne dépend du matériel d'origine : une paire de ruches copiée aujourd'hui s'ouvre dans dix ans.",
+      formula: "\\mathsf{SYSTEM} \\rightarrow \\key{bootkey} \\quad \\text{(en clair, dispersé)}",
+      actors: ["analyse", "system", "security"],
+      message: { from: "security", to: "analyse", label: "ruches SECURITY et SYSTEM" },
+      envelopes: [],
+      keys: ["bootkey"],
+      compute: () => [{ label: "Niveau 1 : bootkey", bytes: f.bootkey, keyId: "bootkey" }],
+    });
+
+    steps.push({
+      title: "Le bootkey ouvre la valeur",
+      phase: PHASE_LSA_LECTURE,
+      phrase:
+        "Deuxième niveau : le bootkey et le sel de la ruche déchiffrent la valeur, qui rend la clé LSA.",
+      detail:
+        "Compare la valeur obtenue à celle du tout premier calcul de cette situation : elles sont identiques. C'est la démonstration que la clé LSA est une donnée stockée, et non un calcul à partir du bootkey. Aucune somme de contrôle ici, contrairement à la SAM : c'est la suite de la chaîne qui révèle une erreur de bootkey, les secrets déchiffrés étant alors incohérents.",
+      formula: legacy
+        ? "\\key{lsa_key} = \\operatorname{RC4}^{-1}\\big(\\operatorname{MD5}(\\key{bootkey} \\cat \\mathsf{sel}^{\\times 1000}),\\ \\mathsf{PolSecretEncryptionKey}\\big)"
+        : "\\key{lsa_key} = \\operatorname{AES}^{-1}\\big(\\operatorname{SHA\\text{-}256}(\\key{bootkey} \\cat \\mathsf{sel}^{\\times 1000}),\\ \\mathsf{PolEKList}\\big)",
+      actors: ["system", "security"],
+      message: { from: "system", to: "security", label: "bootkey" },
+      envelopes: [
+        {
+          key: "lsa_key",
+          label: legacy ? "PolSecretEncryptionKey" : "PolEKList",
+          opened: true,
+          fn: legacy ? "RC4 (clé = MD5 ×1000)" : "AES (clé = SHA-256 ×1000)",
+          fields: ["sel de la ruche"],
+        },
+      ],
+      keys: ["bootkey", "lsa_key"],
+      compute: () => {
+        const opened = legacy
+          ? decryptLsaKeyLegacy(f.bootkey, f.policySalt, f.storedLsaKey)
+          : decryptLsaKeyModern(f.bootkey, f.policySalt, f.storedLsaKey);
+        const same = bytesToHex(opened) === bytesToHex(lsaKeyUsed);
+        return [
+          { label: "Clé LSA chiffrée, lue dans SECURITY", bytes: f.storedLsaKey, keyId: "lsa_key" },
+          {
+            label: "Niveau 2 : clé LSA",
+            bytes: opened,
+            keyId: "lsa_key",
+            note: same
+              ? "Identique à la valeur aléatoire du départ : c'est bien une valeur stockée, pas un calcul."
+              : "Différente : le bootkey ne correspond pas.",
+          },
+        ];
+      },
+    });
+
+    steps.push({
+      title: legacy ? "Le secret s'ouvre en DES" : "Le sel ouvre le secret",
+      phase: PHASE_LSA_LECTURE,
+      phrase: `Troisième niveau : ${f.spec.name} déchiffré donne ${f.spec.label.toLowerCase()}, en clair, tel que Windows s'en sert.`,
       detail:
         secretId === "machine"
           ? "Ce mot de passe de 120 caractères n'est jamais saisi par personne : Windows le génère et le renouvelle tous les 30 jours par défaut. C'est bien un mot de passe de compte de domaine, dont on dérive les mêmes clés Kerberos que pour un utilisateur, avec le sel machine, qui inclut le nom d'hôte."
@@ -287,6 +367,21 @@ export const scenarioLsaSecrets = {
     });
 
     steps.push({
+      title: "Deux ruches à réunir",
+      phase: PHASE_LSA_LECTURE,
+      phrase:
+        "Les trois niveaux se répartissent sur deux fichiers : le premier dans SYSTEM, les deux autres dans SECURITY.",
+      detail:
+        "Exactement la même structure que la SAM, avec un magasin différent : une clé de démarrage dispersée d'un côté, une clé de magasin scellée et des enregistrements de l'autre. La ruche SECURITY seule ne donne rien, la ruche SYSTEM seule ne donne rien, les deux réunies donnent tous les secrets de la machine. C'est la seule protection de ce magasin, et elle est structurelle, pas cryptographique.",
+      formula:
+        "\\begin{aligned} \\mathsf{SYSTEM} &\\rightarrow \\key{bootkey} \\\\ \\mathsf{SECURITY},\\ \\mathsf{PolEKList} &\\rightarrow \\key{lsa_key} \\\\ \\mathsf{SECURITY},\\ \\mathsf{Policy} \\backslash \\mathsf{Secrets} &\\rightarrow \\mathsf{secret} \\end{aligned}",
+      actors: ["system", "security"],
+      message: null,
+      envelopes: [],
+      keys: ["bootkey", "lsa_key", f.spec.keyId],
+    });
+
+    steps.push({
       title: "Ce que ce secret ouvre",
       phase: "Conséquences",
       phrase: f.spec.opens,
@@ -304,17 +399,31 @@ export const scenarioLsaSecrets = {
     });
 
     steps.push({
-      title: "La mémoire, autre magasin",
-      phase: "Conséquences",
+      title: "Ce que LSASS garde aussi",
+      phase: PHASE_LSA_MEMOIRE,
+      phrase:
+        "Pendant que Windows tourne, LSASS garde en mémoire les secrets des sessions ouvertes, en plus de ce qu'il lit dans les ruches.",
+      detail:
+        "Deux magasins dans un seul mode, et c'est la distinction à tenir : la ruche contient les secrets de la MACHINE au repos, la [[hackndo_lsass|mémoire de LSASS]] contient en plus ceux des UTILISATEURS connectés, NT hash, clés Kerberos et tickets en cours. Le second est le plus riche, mais il est volatil : un redémarrage l'efface, alors qu'une ruche copiée s'ouvre dix ans plus tard. Les deux voies ne demandent pas le même accès : SYSTEM pour les fichiers, un droit de débogage sur le processus pour la mémoire.",
+      formula: null,
+      actors: ["lsass", "analyse"],
+      message: { from: "lsass", to: "analyse", label: "dump de processus" },
+      envelopes: [],
+      keys: ["nt_alice", "aes256_alice", "lsa_key"],
+    });
+
+    steps.push({
+      title: "Protéger la mémoire de LSASS",
+      phase: PHASE_LSA_MEMOIRE,
       phrase:
         t.protection === "aucune"
-          ? "Pendant que Windows tourne, LSASS garde en mémoire les secrets des sessions ouvertes, en plus de ce qu'il lit dans les ruches."
+          ? "Aucune protection : la mémoire de LSASS se lit avec un droit de débogage, et rend les secrets des sessions en cours."
           : t.protection === "ppl"
             ? "RunAsPPL ferme la lecture de la mémoire de LSASS aux processus ordinaires. Les ruches sur le disque, elles, ne changent pas."
             : "Credential Guard isole les secrets de session dans un espace protégé par l'hyperviseur. Les ruches sur le disque, elles, ne changent pas.",
       detail:
         t.protection === "aucune"
-          ? "Deux magasins, deux voies d'accès : la ruche demande SYSTEM et donne les secrets de la machine, la [[hackndo_lsass|mémoire de LSASS]] demande un droit de débogage et donne en plus les secrets des sessions en cours. Le second est le plus riche, et c'est pour lui qu'existent RunAsPPL et Credential Guard."
+          ? "C'est l'état par défaut sur un poste ordinaire, et c'est pour le corriger qu'existent RunAsPPL et Credential Guard. À retenir : aucune des deux ne change quoi que ce soit aux trois niveaux vus plus haut, qui vivent sur le disque."
           : t.protection === "ppl"
             ? "C'est la distinction à retenir : [[ms_lsa_protection|RunAsPPL]] est une protection du processus, pas du disque. Elle gêne la lecture de la mémoire, pas la copie des ruches par un compte qui a déjà SYSTEM, et un pilote signé chargé par un administrateur la lève."
             : "[[ms_cred_guard_how|Credential Guard]] déplace les secrets de session (NT hash, clés Kerberos) hors de LSASS, dans un processus isolé par la virtualisation. Les secrets LSA du disque restent à leur place : cette protection ferme la mémoire, pas le magasin.",

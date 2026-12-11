@@ -5,6 +5,13 @@ import { ntHash } from "../../../../shared/crypto/ntlm.js";
 import { createPrng } from "../../../../shared/crypto/prng.js";
 import { decryptCacheEntryModern, encryptCacheEntryModern, mscacheV1, mscacheV2 } from "../../../../shared/crypto/winlsa.js";
 
+// Mêmes temps nommés que les autres situations de l'endpoint (§15.1, §15.2, §15.3) : le secret
+// aléatoire qui préexiste, le calcul, la mise à l'abri, puis ce que le vérificateur permet.
+const PHASE_CACHE_POURQUOI = "Ouverture de session hors réseau";
+const PHASE_CACHE_CALCUL = "Calcul du vérificateur";
+const PHASE_CACHE_REPOS = "Mise à l'abri de l'entrée";
+const PHASE_CACHE_SUITE = "Ce que le vérificateur permet";
+
 export const scenarioLsaCacheDomaine = {
   id: "secrets-lsa-cache",
   mode: "lsa",
@@ -18,7 +25,7 @@ export const scenarioLsaCacheDomaine = {
     steps: [
       "À chaque ouverture de session réussie, la machine garde de quoi la revérifier plus tard.",
       "Ce qu'elle garde est un vérificateur, calculé à partir du hash et du nom d'utilisateur.",
-      "Il est rangé chiffré sous un secret dédié de la machine, et limité à dix comptes.",
+      "Windows a tiré au hasard un secret dédié au cache, NL$KM, qui le chiffre ; il est limité à dix comptes.",
       "On ne peut pas s'en servir pour s'authentifier ailleurs : il ne vaut que localement.",
       "En revanche il se casse hors ligne, mais beaucoup plus lentement qu'un NT hash.",
     ],
@@ -94,7 +101,7 @@ export const scenarioLsaCacheDomaine = {
 
     steps.push({
       title: "Pourquoi un cache existe",
-      phase: "Ouverture de session",
+      phase: PHASE_CACHE_POURQUOI,
       phrase: none
         ? "Sans vérificateur en cache, une session de domaine est impossible dès que le contrôleur de domaine ne répond pas."
         : "Le contrôleur de domaine ne répond pas, et la session s'ouvre quand même : la machine a de quoi vérifier le mot de passe seule.",
@@ -113,7 +120,7 @@ export const scenarioLsaCacheDomaine = {
 
     steps.push({
       title: "Un vérificateur, pas un hash",
-      phase: "Calcul",
+      phase: PHASE_CACHE_CALCUL,
       phrase: v2
         ? "Le NT hash et le nom d'utilisateur sont condensés, puis étirés par 10240 itérations de PBKDF2."
         : "Le NT hash et le nom d'utilisateur en minuscules sont simplement condensés ensemble, sans étirement.",
@@ -139,8 +146,30 @@ export const scenarioLsaCacheDomaine = {
     });
 
     steps.push({
+      title: "NL$KM existait déjà",
+      phase: PHASE_CACHE_REPOS,
+      phrase:
+        "Avant la première ouverture de session, Windows a tiré au hasard un secret LSA dédié au cache : NL$KM, 64 octets.",
+      detail:
+        "C'est l'indirection qu'on oublie, et elle vaut d'être connue : les entrées de cache ne sont pas chiffrées sous la clé LSA, mais sous ce secret-là, qui est lui-même une entrée de Policy\\Secrets protégée par la clé LSA. Il faut donc l'extraire avant de pouvoir lire la moindre entrée, ce qui ajoute un niveau à la chaîne par rapport aux autres secrets de la machine.",
+      formula: "\\key{nlkm} \\xleftarrow{\\ \\text{aléatoire, 64 o}\\ } \\text{installation de la machine}",
+      actors: ["cache"],
+      message: null,
+      envelopes: [],
+      keys: ["nlkm", "lsa_key"],
+      compute: () => [
+        {
+          label: "NL$KM en clair (valeur fictive, 64 o)",
+          bytes: nlkmKey,
+          keyId: "nlkm",
+          note: "Rangé dans Policy\\Secrets comme $MACHINE.ACC ou DPAPI_SYSTEM, donc sous la clé LSA : un niveau de plus à descendre.",
+        },
+      ],
+    });
+
+    steps.push({
       title: "Rangé sous le secret NL$KM",
-      phase: "Au repos",
+      phase: PHASE_CACHE_REPOS,
       phrase:
         "Le vérificateur vit dans la ruche SECURITY, chiffré sous un secret LSA dédié, NL$KM, et non sous la clé LSA elle-même.",
       detail:
@@ -161,7 +190,6 @@ export const scenarioLsaCacheDomaine = {
       compute: () => {
         const stored = encryptCacheEntryModern(nlkmKey, iv, verifier);
         return [
-          { label: "Secret LSA NL$KM (valeur fictive, 64 o)", bytes: nlkmKey, keyId: "nlkm" },
           {
             label: "Entrée de cache chiffrée",
             bytes: stored,
@@ -174,8 +202,23 @@ export const scenarioLsaCacheDomaine = {
     });
 
     steps.push({
+      title: "Quatre niveaux, deux ruches",
+      phase: PHASE_CACHE_REPOS,
+      phrase:
+        "Lire une entrée de cache demande un niveau de plus que les autres secrets de la machine : NL$KM s'intercale.",
+      detail:
+        "Le vérificateur est donc protégé exactement comme le reste, à une indirection près. Et cette protection ne vaut que ce que vaut l'accès au disque : qui réunit les deux ruches descend les quatre niveaux sans casser aucun chiffrement, et obtient les vérificateurs des dix derniers comptes à s'être connectés, comptes privilégiés compris. C'est la raison pour laquelle on évite d'ouvrir une session d'administrateur du domaine sur un poste ordinaire.",
+      formula:
+        "\\begin{aligned} \\mathsf{SYSTEM} &\\rightarrow \\key{bootkey} \\\\ \\mathsf{SECURITY},\\ \\mathsf{PolEKList} &\\rightarrow \\key{lsa_key} \\\\ \\mathsf{Policy} \\backslash \\mathsf{Secrets} \\backslash \\mathsf{NL\\$KM} &\\rightarrow \\key{nlkm} \\\\ \\mathsf{Cache} \\backslash \\mathsf{NL\\$1} &\\rightarrow \\key{dcc} \\end{aligned}",
+      actors: ["cache"],
+      message: null,
+      envelopes: [],
+      keys: ["bootkey", "lsa_key", "nlkm", "dcc"],
+    });
+
+    steps.push({
       title: "Pas rejouable sur le réseau",
-      phase: "Conséquences",
+      phase: PHASE_CACHE_SUITE,
       phrase:
         "Ce vérificateur ne sert à rien face à un serveur : aucun protocole d'authentification ne l'accepte en entrée.",
       detail:
@@ -189,7 +232,7 @@ export const scenarioLsaCacheDomaine = {
 
     steps.push({
       title: "Le cassage reste possible",
-      phase: "Conséquences",
+      phase: PHASE_CACHE_SUITE,
       phrase: v2
         ? "Hors ligne, chaque mot de passe candidat coûte 10240 itérations : lent, mais sans limite d'essais ni verrouillage."
         : "Hors ligne, chaque mot de passe candidat ne coûte qu'un MD4 : le cassage est rapide, sans limite d'essais.",
