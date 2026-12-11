@@ -87,6 +87,7 @@ const SHARED_ENGINE = [
   "shared/engine/picker.js",
   "shared/engine/livecalc.js",
   "shared/engine/storemap.js",
+  "shared/engine/cards.js",
 ];
 
 const SHARED_APP = [...SHARED_CRYPTO, ...SHARED_MODEL, ...SHARED_HUB, "shared/theme.js", "shared/scenarioUtils.js", ...SHARED_ENGINE, "shared/app.js"];
@@ -112,6 +113,7 @@ const ENDPOINT_JS = {
   ],
   secrets: [
     "endpoints/secrets/map.js",
+    "endpoints/secrets/protections.js",
     "endpoints/secrets/scenarios/sam/stockage-local.js",
     "endpoints/secrets/scenarios/lsa/secrets-lsa.js",
     "endpoints/secrets/scenarios/lsa/cache-domaine.js",
@@ -140,7 +142,7 @@ const PAGES = [
     title: "Anatomie de l'authentification AD",
     js: [...SHARED_APP, ...ENDPOINT_JS.authentification],
     boot: "startApp(ENDPOINT_AUTHENTIFICATION);",
-    css: ["shared/styles/tokens.css", "shared/styles/layout.css", "shared/styles/components.css", "shared/styles/storemap.css"],
+    css: ["shared/styles/tokens.css", "shared/styles/layout.css", "shared/styles/components.css", "shared/styles/storemap.css", "shared/styles/cards.css"],
     katex: true,
   },
   {
@@ -148,7 +150,7 @@ const PAGES = [
     title: "Anatomie des secrets dans Windows",
     js: [...SHARED_APP, ...ENDPOINT_JS.secrets],
     boot: "startApp(ENDPOINT_SECRETS);",
-    css: ["shared/styles/tokens.css", "shared/styles/layout.css", "shared/styles/components.css", "shared/styles/storemap.css"],
+    css: ["shared/styles/tokens.css", "shared/styles/layout.css", "shared/styles/components.css", "shared/styles/storemap.css", "shared/styles/cards.css"],
     katex: true,
   },
 ];

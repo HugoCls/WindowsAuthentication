@@ -72,6 +72,25 @@ export const SECRETS_MAP = {
   ],
 
   stores: {
+    // Statut spécial (§19.2) : ce n'est pas un magasin. Il ne garde aucun secret, il n'est ni sur
+    // la machine ni sur le contrôleur, et ce n'est pas un lieu. Une cinquième forme flottante
+    // ferait donc croire à un cinquième magasin. D'où `kind: "overlay"` : un bandeau large posé
+    // SUR la scène, qui englobe les quatre objets au lieu de se ranger à côté d'eux, sans volume
+    // ni balancement, pour qu'on voie tout de suite qu'il n'est pas de la même nature.
+    protections: {
+      kind: "overlay",
+      mode: "protections",
+      name: "Protections",
+      emoji: "🛡️",
+      object: "un bandeau posé sur la scène",
+      tagline: "Ce qui s'ajoute par-dessus, et ce que ça ferme vraiment",
+      subtitle:
+        "Les protections qu'on ajoute aux magasins : [[ms_lsa_protection|RunAsPPL]], [[ms_cred_guard_how|Credential Guard]], et sept autres.",
+      where:
+        "nulle part en particulier : ce ne sont pas des lieux mais des réglages, sur la machine, dans l'annuaire ou sur le volume.",
+      covers: ["sam", "lsa", "dpapi", "ntds"],
+    },
+
     sam: {
       mode: "sam",
       name: "SAM",

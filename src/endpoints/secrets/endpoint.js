@@ -2,6 +2,7 @@
 // leurs situations, leurs couleurs de repère et leurs entrées de démonstration.
 import { SECRETS_SCENARIOS, SECRETS_SCENARIO_GROUPS, SECRETS_MODE_LABELS } from "./scenarios/index.js";
 import { SECRETS_MAP } from "./map.js";
+import { SECRETS_PROTECTIONS } from "./protections.js";
 
 export const ENDPOINT_SECRETS = {
   id: "secrets",
@@ -16,10 +17,16 @@ export const ENDPOINT_SECRETS = {
   // s'ouvre directement sur sa première situation, comme avant.
   map: SECRETS_MAP,
 
+  // Fiches de protection (§19) : un mode sans situation, rendu en cartes au lieu d'une timeline.
+  // Un endpoint sans ce champ ne connaît pas la vue « cards », exactement comme pour `map`.
+  protections: SECRETS_PROTECTIONS,
+
   // Couleur de repère par magasin (§5.10) : hors clé, comme les couleurs de mode de l'autre
   // endpoint. Le rouge de NTDS.dit reprend la teinte du contrôleur de domaine (§5.2), parce que
   // c'est exactement de quoi il s'agit.
-  modeAccent: { sam: "#0891B2", lsa: "#6D28D9", dpapi: "#0F766E", ntds: "#CF222E" },
+  // Le cinquième repère, pour les protections : un ambre neutre, qui ne reprend aucune couleur de
+  // famille ni de clé (§4.1) et qui se lit comme une surcouche plutôt qu'un cinquième magasin.
+  modeAccent: { sam: "#0891B2", lsa: "#6D28D9", dpapi: "#0F766E", ntds: "#CF222E", protections: "#8A5A00" },
 
   variantHelp: {
     sam: {

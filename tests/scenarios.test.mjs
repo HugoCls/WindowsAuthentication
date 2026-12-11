@@ -25,6 +25,15 @@ function ok(cond, label) {
   }
 }
 
+// Un pictogramme du mode « Protections » (§19.1) : une chaîne courte, sans espace, d'un ou deux
+// points de code (un emoji seul, ou un emoji suivi de son sélecteur de variante U+FE0F), et pas
+// un caractère ASCII, qui serait du texte déguisé en icône.
+function isEmoji(value) {
+  if (typeof value !== "string" || value.trim() !== value || value.length === 0) return false;
+  const points = [...value];
+  return points.length <= 2 && points.every((c) => c.codePointAt(0) > 0x7f);
+}
+
 // Key usage numbers admis par clé (§7.3 et §7.6). Une enveloppe chiffrée avec une clé de compte
 // ne peut porter qu'un ku de ticket ou de pré-authentification, une clé de session que les ku de
 // son échange. Une clé absente de la table n'est pas contrainte (clé de magasin, par exemple).
@@ -159,17 +168,46 @@ for (const endpoint of ENDPOINTS) {
     }
   }
   ok(placed.length === new Set(placed).size, `${mapLabel} : aucun magasin placé deux fois (${placed.join(", ")})`);
+
+  // Un élément de nature « overlay » (§19.2) n'est pas un magasin : il n'est dans aucune zone, il
+  // n'a ni forme 3D, ni place, ni secrets gardés, et aucune route ne le touche. Tout le reste de
+  // la validation ci-dessous ne concerne donc que les magasins.
+  const storeEntries = Object.entries(map.stores).filter(([, st]) => st.kind !== "overlay");
+  const overlayEntries = Object.entries(map.stores).filter(([, st]) => st.kind === "overlay");
   ok(
-    Object.keys(map.stores).every((id) => placed.includes(id)),
+    storeEntries.every(([id]) => placed.includes(id)),
     `${mapLabel} : aucun magasin décrit mais absent des zones (donc inatteignable)`
   );
+  for (const [id, overlay] of overlayEntries) {
+    const ol = `${mapLabel} couche '${id}'`;
+    ok(!placed.includes(id), `${ol} : hors zone, puisque ce n'est pas un lieu`);
+    ok(!overlay.pos && !overlay.shape && !overlay.holds, `${ol} : ni place, ni forme 3D, ni secrets gardés`);
+    for (const field of ["name", "object", "tagline", "subtitle", "where"]) {
+      ok(typeof overlay[field] === "string" && overlay[field].trim().length > 0, `${ol} : '${field}' non vide`);
+    }
+    // Le bandeau porte le même pictogramme que le mode qu'il ouvre (§19.1), donc la carte et la
+    // page des fiches se reconnaissent l'une l'autre.
+    ok(isEmoji(overlay.emoji), `${ol} : pictogramme Unicode court ('${overlay.emoji}')`);
+    ok(
+      Array.isArray(overlay.covers) && overlay.covers.length > 0 && overlay.covers.every((c) => Boolean(map.stores[c])),
+      `${ol} : 'covers' ne cite que des magasins décrits`
+    );
+    ok(
+      (map.links || []).every((l) => l.from !== id && l.to !== id),
+      `${ol} : aucune route ne la touche, elle n'a pas de place dans la scène`
+    );
+    ok(
+      Boolean(endpoint.protections) && endpoint.protections.mode === overlay.mode,
+      `${ol} : son mode est celui des fiches de protection, sinon elle est inatteignable`
+    );
+  }
 
   const mapModes = Object.keys(endpoint.scenarios);
-  const mappedModes = Object.values(map.stores).map((st) => st.mode);
+  const mappedModes = storeEntries.map(([, st]) => st.mode);
   for (const mode of mapModes) {
     ok(mappedModes.filter((m) => m === mode).length === 1, `${mapLabel} : le mode '${mode}' apparaît une fois et une seule`);
   }
-  for (const [id, store] of Object.entries(map.stores)) {
+  for (const [id, store] of storeEntries) {
     const sl = `${mapLabel} magasin '${id}'`;
     ok(mapModes.includes(store.mode), `${sl} : mode connu de l'endpoint ('${store.mode}')`);
     ok(STORE_SHAPES.includes(store.shape), `${sl} : forme 3D connue du moteur ('${store.shape}')`);
@@ -268,6 +306,112 @@ function summarizeStep(step) {
 // ---------------------------------------------------------------------------
 // Parcours de chaque situation de chaque endpoint.
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Fiches de protection (§19) : un mode sans situation, rendu en cartes. Ce qui est vérifié ici,
+// c'est ce qui rend la page utile : chaque fiche dit ce qu'elle ferme ET ce qu'elle ne ferme pas,
+// chaque clé citée existe, chaque lien « Voir » pointe une situation qui existe vraiment, et la
+// matrice couvre toutes les fiches sans en inventer.
+// ---------------------------------------------------------------------------
+for (const endpoint of ENDPOINTS) {
+  if (!endpoint.protections) continue;
+  const prot = endpoint.protections;
+  const pl = `endpoint '${endpoint.id}' protections`;
+
+  ok(typeof prot.mode === "string" && prot.mode.length > 0, `${pl} : mode déclaré`);
+  ok(!Object.prototype.hasOwnProperty.call(endpoint.scenarios, prot.mode), `${pl} : ce mode n'a aucune situation, c'est voulu`);
+  ok(Boolean((endpoint.modeAccent || {})[prot.mode]), `${pl} : couleur de repère déclarée pour ce mode`);
+  for (const field of ["title", "intro"]) {
+    ok(typeof prot[field] === "string" && prot[field].trim().length > 0, `${pl} : '${field}' non vide`);
+  }
+
+  const cardsById = new Map();
+  ok(Array.isArray(prot.groups) && prot.groups.length > 0, `${pl} : au moins un groupe`);
+  const groupEmoji = (prot.groups || []).map((g) => g.emoji);
+  const groupAccents = (prot.groups || []).map((g) => (g.accent || "").toUpperCase());
+  ok(new Set(groupEmoji).size === groupEmoji.length, `${pl} : un pictogramme différent par zone`);
+  ok(new Set(groupAccents).size === groupAccents.length, `${pl} : une teinte différente par zone`);
+  const cardEmoji = (prot.groups || []).flatMap((g) => (g.cards || []).map((c) => c.emoji));
+  ok(new Set(cardEmoji).size === cardEmoji.length, `${pl} : un pictogramme différent par fiche`);
+  for (const group of prot.groups || []) {
+    const gl = `${pl} groupe '${group.id}'`;
+    for (const field of ["id", "label", "hint"]) {
+      ok(typeof group[field] === "string" && group[field].trim().length > 0, `${gl} : '${field}' non vide`);
+    }
+    // Pictogramme et teinte de zone (§19.1). La teinte ne porte pas seule l'information, mais
+    // deux zones de la même teinte ne se distingueraient plus du tout : d'où l'unicité, vérifiée
+    // après la boucle.
+    ok(isEmoji(group.emoji), `${gl} : pictogramme Unicode court ('${group.emoji}')`);
+    ok(/^#[0-9A-Fa-f]{6}$/.test(group.accent || ""), `${gl} : teinte de zone en hexadécimal ('${group.accent}')`);
+    ok(Array.isArray(group.cards) && group.cards.length > 0, `${gl} : au moins une fiche`);
+    for (const card of group.cards || []) {
+      const cl = `${gl} fiche '${card.id}'`;
+      ok(!cardsById.has(card.id), `${cl} : identifiant unique (il sert d'ancre #mode/id)`);
+      cardsById.set(card.id, card);
+      for (const field of ["id", "name", "what", "cost", "where"]) {
+        ok(typeof card[field] === "string" && card[field].trim().length > 0, `${cl} : '${field}' non vide`);
+      }
+      ok(isEmoji(card.emoji), `${cl} : pictogramme Unicode court ('${card.emoji}')`);
+      // Le parti pris du mode : une fiche qui ne dit pas ce qu'elle laisse ouvert ne sert à rien.
+      // Seul un faux ami peut n'avoir aucune ligne « ferme », et il doit alors le dire.
+      ok(Array.isArray(card.leaves) && card.leaves.length > 0, `${cl} : dit ce qu'elle ne ferme pas`);
+      ok(
+        (Array.isArray(card.closes) && card.closes.length > 0) || typeof card.note === "string",
+        `${cl} : dit ce qu'elle ferme, ou explique en note pourquoi elle ne ferme rien`
+      );
+      for (const line of [...(card.closes || []), ...(card.leaves || [])]) {
+        ok(typeof line.label === "string" && line.label.trim().length > 0, `${cl} : chaque ligne a un libellé`);
+        if (line.keyId) {
+          ok(Object.prototype.hasOwnProperty.call(KEY_REGISTRY, line.keyId), `${cl} : clé connue ('${line.keyId}')`);
+        }
+        try {
+          resolveLinks(line.label, new Set());
+          ok(true, `${cl} : resolveLinks ne lève pas sur une ligne`);
+        } catch (e) {
+          ok(false, `${cl} : resolveLinks a levé (${e.message})`);
+        }
+      }
+      // Les liens « Voir » sont la raison d'être du mode : une fiche renvoie au schéma qui montre
+      // l'attaque qu'elle bloque. Un lien mort les rendrait inutiles.
+      for (const ref of card.see || []) {
+        const target = ENDPOINTS.find((e) => e.id === ref.endpoint);
+        ok(Boolean(target), `${cl} : lien vers un endpoint connu ('${ref.endpoint}')`);
+        ok(
+          Boolean(target) && Boolean(findScenarioAnywhereIn(target, ref.scenario)),
+          `${cl} : lien vers une situation qui existe ('${ref.scenario}')`
+        );
+        ok(typeof ref.label === "string" && ref.label.trim().length > 0, `${cl} : chaque lien porte un libellé`);
+      }
+    }
+  }
+
+  // La matrice : l'élément qui justifie la page. Chaque fiche y figure une fois, chaque colonne
+  // déclarée existe, et toute case non vide porte sa justification, sinon ce n'est qu'une opinion.
+  const matrix = prot.matrix;
+  ok(Boolean(matrix), `${pl} : matrice de couverture présente`);
+  if (matrix) {
+    const colIds = new Set((matrix.columns || []).map((c) => c.id));
+    ok(colIds.size === (matrix.columns || []).length, `${pl} matrice : identifiants de colonne uniques`);
+    for (const col of matrix.columns || []) {
+      ok(typeof col.label === "string" && col.label.trim().length > 0, `${pl} matrice : colonne '${col.id}' nommée`);
+    }
+    const rowCards = (matrix.rows || []).map((r) => r.card);
+    ok(rowCards.length === new Set(rowCards).size, `${pl} matrice : une ligne par fiche, sans doublon`);
+    for (const card of cardsById.keys()) {
+      ok(rowCards.includes(card), `${pl} matrice : la fiche '${card}' a sa ligne`);
+    }
+    for (const row of matrix.rows || []) {
+      ok(cardsById.has(row.card), `${pl} matrice : la ligne '${row.card}' correspond à une fiche`);
+      for (const [colId, cell] of Object.entries(row.cells || {})) {
+        const rl = `${pl} matrice ${row.card} / ${colId}`;
+        ok(colIds.has(colId), `${rl} : colonne déclarée`);
+        ok(["full", "partial", "open"].includes(cell.level), `${rl} : niveau connu ('${cell.level}')`);
+        ok(typeof cell.note === "string" && cell.note.trim().length > 0, `${rl} : justification présente`);
+      }
+    }
+    ok(Array.isArray(matrix.readings) && matrix.readings.length > 0, `${pl} matrice : au moins une lecture commentée`);
+  }
+}
+
 for (const endpoint of ENDPOINTS) {
   const baseInputs = { ...endpoint.inputs };
 

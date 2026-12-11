@@ -10,6 +10,7 @@ import { sunIcon, moonIcon, keyIcon, routeIcon, tuneIcon, orbitIcon, cubeIcon } 
 import { renderLegend, highlightKey, clearHighlight } from "./engine/legend.js";
 import { renderScenarioPicker } from "./engine/picker.js";
 import { renderStoreMap } from "./engine/storemap.js";
+import { renderCards } from "./engine/cards.js";
 import { renderTree } from "./engine/tree.js";
 import { renderCalcPanel } from "./engine/livecalc.js";
 import { attachTooltip, closeAllTooltips } from "./engine/tooltip.js";
@@ -22,9 +23,10 @@ import { applyThemeAttr, effectiveTheme, toggleManualTheme } from "./theme.js";
 let EP = null;
 
 const state = {
-  // Vue courante (§17) : "map" = la carte 3D des magasins (étape intermédiaire, seulement pour un
+  // Vue courante : "map" = la carte 3D des magasins (§17, étape intermédiaire, seulement pour un
   // endpoint qui en déclare une), "steps" = le schéma détaillé d'une situation (timeline, panneau,
-  // légende). Un endpoint sans carte ne connaît que "steps", comme avant.
+  // légende), "cards" = les fiches de protection (§19), qui n'ont ni timeline ni calcul. Un
+  // endpoint sans carte ni fiches ne connaît que "steps", comme avant.
   view: "steps",
   mode: null,
   scenarioId: null,
@@ -87,12 +89,17 @@ function rebuildSteps(preserveView = false) {
 // quitter la page comme avant. Les interrupteurs, eux, ne sont pas dans l'adresse : ils sont à
 // un clic, et les y mettre rendrait les liens illisibles.
 const MAP_HASH = "carte";
+// Le fragment des fiches est le nom du mode lui-même, pour qu'il n'y ait rien à tenir à jour.
+function cardsHash() {
+  return EP && EP.protections ? EP.protections.mode : null;
+}
 let applyingHash = false; // garde contre une boucle écriture -> hashchange -> lecture
 
 function writeViewToHash() {
   if (applyingHash || typeof window === "undefined" || !window.history) return;
   let hash = MAP_HASH;
-  if (state.view !== "map" && state.scenarioId) {
+  if (state.view === "cards") hash = cardsHash() || MAP_HASH;
+  else if (state.view === "steps" && state.scenarioId) {
     hash = state.scenarioId;
     if (scenario && state.variant && state.variant !== scenario.defaultVariant) hash += `/${state.variant}`;
   }
@@ -107,6 +114,11 @@ function readViewFromHash() {
   if (!raw) return null;
   if (raw === MAP_HASH) return EP && EP.map ? { view: "map" } : null;
   const [id, variant] = raw.split("/");
+  // Les fiches de protection (§19) : le mode seul, ou le mode et une fiche précise.
+  if (EP && EP.protections && id === EP.protections.mode) {
+    const cards = (EP.protections.groups || []).flatMap((g) => g.cards || []);
+    return { view: "cards", card: cards.some((c) => c.id === variant) ? variant : null };
+  }
   const found = findScenarioAnywhereIn(EP, decodeURIComponent(id));
   if (!found) return null;
   const known = (found.scenario.variants || []).some((v) => v.id === variant && !v.disabled);
@@ -118,6 +130,7 @@ function applyView(target) {
   applyingHash = true;
   try {
     if (target.view === "map") showStoreMap(null);
+    else if (target.view === "cards") showProtectionCards(target.card);
     else {
       if (EP.map) openStoreFromMap(target.mode, target.scenarioId);
       else setScenario(target.mode, target.scenarioId);
@@ -133,6 +146,7 @@ function applyView(target) {
 }
 
 function setScenario(mode, id) {
+  if (state.view !== "steps") showView("steps");
   state.mode = mode;
   scenario = findScenarioIn(EP, mode, id);
   state.scenarioId = scenario.id;
@@ -276,6 +290,8 @@ function buildAppSkeleton() {
   // sort de la grille de #app (display: none), donc les trois lignes de layout.css continuent de
   // correspondre aux trois enfants visibles (barre du haut, contenu, barre du bas).
   app.appendChild(el("div", { class: "map-pane", id: "map-pane", hidden: "hidden" }));
+  // Vue fiches (§19) : même principe que la carte, un panneau plein cadre masqué par défaut.
+  app.appendChild(el("div", { class: "map-pane", id: "cards-pane", hidden: "hidden" }));
   app.appendChild(main);
   app.appendChild(bottombar);
 
@@ -512,6 +528,7 @@ function renderTopbar() {
     // Les pastilles de clé de la carte, comme les clés de la scène, sont colorées en JS au rendu
     // (keyColor lit le thème courant) : il faut donc redessiner la vue affichée, quelle qu'elle soit.
     if (state.view === "map") renderMapPane();
+    else if (state.view === "cards") renderCardsPane(null);
     else if (scenario) renderTimelineAndReset(true); // recolore la scène sans faire sauter la vue (§5.13)
   });
 
@@ -522,7 +539,7 @@ function renderTopbar() {
   // Retour à la carte des magasins (§17), à côté du retour à l'accueil : on doit pouvoir passer
   // d'un magasin à l'autre par la carte sans repasser par la constellation. Seulement pour un
   // endpoint qui déclare une carte, et seulement quand on regarde un schéma.
-  if (EP.map && state.view === "steps") {
+  if (EP.map && state.view !== "map") {
     const mapBtn = el("button", {
       class: "round-btn",
       type: "button",
@@ -540,14 +557,21 @@ function renderTopbar() {
   }
   row.appendChild(nav);
 
-  // Vue carte : ni mode, ni situation, ni variante, ni interrupteur à régler, la carte elle-même
-  // est le sélecteur. La barre ne porte donc que la navigation et le nom de la documentation.
-  if (state.view === "map") {
+  // Vues sans schéma (carte §17, fiches §19) : ni mode, ni situation, ni variante, ni interrupteur
+  // à régler, la vue elle-même est le sélecteur. La barre ne porte donc que la navigation et le
+  // nom de la documentation.
+  if (state.view !== "steps") {
     const titleBlock = el("div", { class: "topbar-title" });
     titleBlock.appendChild(el("h1", {}, [meta ? meta.title : EP.map.title]));
     // La scène ne porte aucun texte d'explication (§17) : c'est la barre du haut qui dit quoi
-    // faire, une fois, en une ligne.
-    const line = EP.map.intro || (meta ? meta.subtitle : "");
+    // faire, une fois, en une ligne. Les fiches, elles, ont déjà leur propre intro en tête de
+    // page (§19), donc la barre se contente du sous-titre de la documentation.
+    const line =
+      state.view === "cards"
+        ? meta
+          ? meta.subtitle
+          : ""
+        : (EP.map && EP.map.intro) || (meta ? meta.subtitle : "");
     if (line) titleBlock.appendChild(el("p", {}, [line]));
     row.appendChild(titleBlock);
     topbar.appendChild(row);
@@ -845,16 +869,46 @@ function renderMapPane(focusMode) {
   });
 }
 
+// Les fiches de protection (§19). Aucune timeline, aucune formule, aucun calcul : seulement des
+// faits mis en regard, donc un rendu bien plus simple que la carte.
+function renderCardsPane(focusCard) {
+  const pane = document.getElementById("cards-pane");
+  if (!pane || !EP.protections) return;
+  renderCards(pane, EP.protections, {
+    accent: modeAccent(EP.protections.mode),
+    endpointId: EP.id,
+    focusCard,
+  });
+}
+
+// Une seule fonction pour montrer l'une des trois vues, afin que les trois panneaux ne puissent
+// jamais être visibles en même temps (défaut vu au premier rendu de la carte, §17.4 : `hidden`
+// seul perd contre le display de la grille, d'où la règle CSS, mais l'état doit rester exclusif).
+function showView(view) {
+  state.view = view;
+  closeAllTooltips();
+  document.getElementById("map-pane").hidden = view !== "map";
+  document.getElementById("cards-pane").hidden = view !== "cards";
+  document.getElementById("main").hidden = view !== "steps";
+  document.getElementById("bottombar").hidden = view !== "steps";
+}
+
 // Affiche la carte. `focusMode` : le magasin dont la carte reçoit le focus clavier (celui qu'on
 // vient de quitter), pour ne pas renvoyer le focus en haut de la page (§5.8).
 function showStoreMap(focusMode) {
-  state.view = "map";
-  closeAllTooltips();
-  document.getElementById("map-pane").hidden = false;
-  document.getElementById("main").hidden = true;
-  document.getElementById("bottombar").hidden = true;
+  showView("map");
   renderTopbar();
   renderMapPane(focusMode);
+  writeViewToHash();
+}
+
+// Affiche les fiches de protection. `focusCard` : la fiche à amener sous les yeux, quand on
+// arrive par un lien profond (#protections/credential-guard).
+function showProtectionCards(focusCard) {
+  state.mode = EP.protections.mode;
+  showView("cards");
+  renderTopbar();
+  renderCardsPane(focusCard);
   writeViewToHash();
 }
 
@@ -862,11 +916,13 @@ function showStoreMap(focusMode) {
 // être visible avant que la timeline se construise, puisqu'elle mesure la largeur disponible de
 // la scène (une largeur nulle donnerait une scène repliée, §5.10).
 function openStoreFromMap(mode, scenarioId) {
-  state.view = "steps";
-  closeAllTooltips();
-  document.getElementById("map-pane").hidden = true;
-  document.getElementById("main").hidden = false;
-  document.getElementById("bottombar").hidden = false;
+  // Le statut spécial du bandeau « Protections » (§19.2) : il n'ouvre pas un schéma, il ouvre
+  // les fiches. C'est le seul mode de l'endpoint qui n'a aucune situation.
+  if (EP.protections && mode === EP.protections.mode) {
+    showProtectionCards(null);
+    return;
+  }
+  showView("steps");
   focusAfterTopbar = ".picker-trigger"; // le focus clavier atterrit sur le sélecteur de situation
   setScenario(mode, scenarioId || null);
 }
