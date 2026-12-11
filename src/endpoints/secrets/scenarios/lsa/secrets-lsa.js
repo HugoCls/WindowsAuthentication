@@ -73,7 +73,8 @@ export const scenarioLsaSecrets = {
     intro:
       "À côté des comptes locaux, Windows garde ses propres secrets : le mot de passe que la machine utilise pour parler au domaine, ce qui tient lieu de mot de passe au DPAPI de la machine, et les mots de passe des services configurés avec un compte. Tous vivent au même endroit, protégés par la même clé.",
     steps: [
-      "La clé des secrets est elle-même rangée chiffrée, et s'ouvre avec la clé de démarrage de la machine.",
+      "La clé des secrets de la machine est tirée au hasard, puis rangée chiffrée sous la clé de démarrage.",
+      "Elle se descelle avec cette clé de démarrage, lue dans une autre ruche.",
       "Chaque secret est ensuite chiffré avec une clé qui dépend d'un sel tiré au hasard pour lui.",
       "Le secret choisi s'ouvre et révèle sa valeur : un mot de passe, ou une racine de clés.",
       "Ce que cette valeur ouvre ailleurs est souvent plus intéressant que la valeur elle-même.",
@@ -153,9 +154,33 @@ export const scenarioLsaSecrets = {
 
     const steps = [];
 
+    // Même principe que pour la SAM et DPAPI : le secret aléatoire qui existait avant tout
+    // déchiffrement se montre d'abord, sinon on croit que la clé se calcule depuis le bootkey.
     steps.push({
-      title: "La clé LSA s'ouvre",
-      phase: "Clés du magasin",
+      title: "Une clé LSA aléatoire",
+      phase: "Génération de la clé LSA",
+      phrase:
+        "La clé qui protège tous les secrets de la machine est tirée au hasard. Elle ne se calcule pas depuis le bootkey.",
+      detail:
+        "Trente-deux octets d'aléa en version moderne, seize en version héritée, générés une fois pour cette machine. Le bootkey ne sert qu'à les ranger à l'abri : c'est la même relation que pour la clé de la SAM et pour le PEK de NTDS.dit, trois magasins, trois clés aléatoires, un seul bootkey qui les scelle. D'où la règle qui revient partout : il faut toujours deux ruches.",
+      formula: "\\key{lsa_key} \\xleftarrow{\\ \\text{aléatoire}\\ } \\text{installation de la machine}",
+      actors: ["security"],
+      message: null,
+      envelopes: [],
+      keys: ["lsa_key"],
+      compute: () => [
+        {
+          label: `Clé LSA en clair (valeur fictive, ${legacy ? 16 : 32} o)`,
+          bytes: lsaKeyUsed,
+          keyId: "lsa_key",
+          note: "Tirée au hasard : c'est elle qui protégera chaque entrée de Policy\\Secrets.",
+        },
+      ],
+    });
+
+    steps.push({
+      title: "La clé LSA se descelle",
+      phase: "Génération de la clé LSA",
       phrase:
         "La clé qui protège tous les secrets de la machine est elle-même rangée chiffrée dans la ruche SECURITY, sous le bootkey.",
       detail:
