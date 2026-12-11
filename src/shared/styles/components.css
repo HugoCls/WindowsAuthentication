@@ -1,0 +1,794 @@
+/* Composants d'interface, redessinés le 2026-12-02 dans l'esprit des schémas de Hackndo :
+   cartes colorées, icônes pleines (clé, cadenas, machines), cadres dédiés au survol. */
+
+h1, h2, h3, p {
+  margin: 0;
+}
+
+/* Sélecteurs de la barre du haut : même soin que les interrupteurs juste à côté (chevron
+   personnalisé plutôt que la flèche native, hover/focus cohérents avec .toggle). */
+select.selector,
+input.selector {
+  font-family: var(--font-ui);
+  font-size: var(--size-text);
+  color: var(--ink);
+  background-color: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-1) var(--space-2);
+  transition: border-color 0.15s ease;
+}
+select.selector:hover,
+input.selector:hover {
+  border-color: var(--focus);
+}
+/* Chevron dessiné en data URI (aucune requête réseau, §3) plutôt que la flèche native du
+   navigateur ; deux variantes de gris (clair/sombre) selon la même cascade que tokens.css. */
+select.selector {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  padding-right: 26px;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M1 1l4 4 4-4' fill='none' stroke='%235B6470' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 9px 6px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) select.selector {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M1 1l4 4 4-4' fill='none' stroke='%239BA4AF' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+  }
+}
+:root[data-theme="dark"] select.selector {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M1 1l4 4 4-4' fill='none' stroke='%239BA4AF' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+}
+
+/* Groupe de boutons exclusifs (§5.18) : mode et variante, dont toutes les options tiennent côte
+   à côte. On voit l'ensemble des choix possibles sans rien ouvrir, et on en change en un clic.
+   Couleur : la seule teinte admise ici est celle du mode (--field-accent, §5.10), et elle ne
+   porte jamais l'information seule, l'option retenue l'est aussi par son fond, son cadre et son
+   gras (§4.1, §5.2 réservent la teinte aux clés). */
+.segmented {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--ink-2) 10%, var(--surface));
+}
+.segmented-option {
+  font-family: var(--font-ui);
+  font-size: var(--size-note);
+  line-height: 1.25;
+  color: var(--ink-2);
+  background: transparent;
+  border: 1.5px solid transparent;
+  border-radius: calc(var(--radius) - 1px);
+  padding: 3px 9px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.segmented-option:hover:not(:disabled) {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink-2) 14%, var(--surface));
+}
+.segmented-option.selected {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+  background: var(--bg);
+  border-color: var(--line);
+}
+.segmented-option:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  text-decoration: line-through;
+}
+.topbar-field--accent .segmented {
+  background: color-mix(in srgb, var(--field-accent, var(--ink-2)) 14%, var(--surface));
+}
+.topbar-field--accent .segmented-option.selected {
+  border-color: color-mix(in srgb, var(--field-accent, var(--line)) 55%, var(--line));
+  background: color-mix(in srgb, var(--field-accent, var(--line)) 10%, var(--bg));
+}
+
+/* Sélecteur de situation (§5.18) : un menu maison, parce qu'un <option> ne peut pas porter plus
+   qu'une ligne de texte. Ici chaque entrée montre son titre, sa phrase de description et sa
+   priorité, et les entrées sont rangées par groupe (fonctionnement, attaques, délégation…). */
+.picker {
+  position: relative;
+}
+.picker-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-ui);
+  font-size: var(--size-text);
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.picker-value {
+  max-width: 26ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker-chevron {
+  display: inline-flex;
+  color: var(--ink-2);
+  transition: transform 0.15s ease;
+}
+.picker.open .picker-chevron {
+  transform: rotate(180deg);
+}
+
+.picker-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: calc(-1 * (26px + var(--space-2)));
+  z-index: 40;
+  width: min(380px, 80vw);
+  max-height: min(60vh, 440px);
+  overflow-y: auto;
+  padding: var(--space-2);
+  background: var(--bg);
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(12, 16, 22, 0.18);
+}
+.picker-group + .picker-group {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+}
+.picker-group-head {
+  display: flex;
+  flex-direction: column;
+  padding: 2px var(--space-3) 6px;
+}
+.picker-group-label {
+  font-size: var(--size-note);
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+}
+.picker-group-hint {
+  font-size: var(--size-note);
+  color: var(--ink-2);
+}
+.picker-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 32px 8px var(--space-3);
+  border: 1.5px solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.picker-option.selected {
+  background: color-mix(in srgb, var(--mode-accent, var(--ink-2)) 10%, var(--surface));
+  border-color: color-mix(in srgb, var(--mode-accent, var(--line)) 40%, var(--line));
+}
+/* « active » = l'entrée sous le pointeur ou sous le focus clavier, les deux se comportant de la
+   même façon (§5.8 : focaliser a le même effet que survoler). */
+.picker-option.active {
+  background: var(--surface);
+  border-color: var(--focus);
+}
+.picker-option-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.picker-option-title {
+  font-size: var(--size-text);
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+}
+.picker-prio {
+  flex: none;
+  font-size: var(--size-note);
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0 6px;
+}
+.picker-option-desc {
+  font-size: var(--size-note);
+  color: var(--ink-2);
+  line-height: 1.35;
+}
+/* Pied du menu : ce que signifient les pastilles de priorité (§5.18, révisé). */
+.picker-legend {
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3) 2px;
+  border-top: 1px solid var(--line);
+  font-size: var(--size-note);
+  color: var(--ink-2);
+  line-height: 1.4;
+}
+
+.picker-check {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  display: none;
+  color: var(--ink-2);
+}
+.picker-option.selected .picker-check {
+  display: inline-flex;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .picker-chevron,
+  .segmented-option {
+    transition: none;
+  }
+}
+
+/* Interrupteurs (§8, agrandis en §5.16) : médaillon d'icône + titre/état empilés sur deux lignes,
+   pour que chaque réglage se reconnaisse d'un coup d'œil (icône) et que son état actuel reste
+   bien visible (gras, en dessous du titre) plutôt qu'accolé sur une seule ligne compacte. */
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--size-note);
+  color: var(--ink-2);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  padding: 5px var(--space-3) 5px 5px;
+  cursor: pointer;
+  background: var(--surface);
+  transition: border-color 0.15s ease;
+  text-align: left;
+}
+.toggle:hover {
+  border-color: var(--focus);
+}
+.toggle-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--ink-2) 14%, var(--surface));
+}
+.toggle:hover .toggle-icon,
+.toggle:focus-visible .toggle-icon {
+  color: var(--focus);
+}
+.toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+.toggle-title {
+  font-size: var(--size-note);
+  color: var(--ink-2);
+  line-height: 1.2;
+}
+.toggle .toggle-state {
+  font-size: var(--size-text);
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.toggle:focus-visible,
+button:focus-visible,
+select.selector:focus-visible,
+input.selector:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Scène : acteurs, messages, enveloppes (§4.3, §5.8), façon Hackndo. */
+.scene,
+.scene-header-svg {
+  display: block;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+.actor-card { cursor: help; }
+.actor-card-bg {
+  transition: opacity 0.15s ease;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.10));
+}
+.actor-label {
+  font-family: var(--font-ui);
+  font-size: var(--size-note);
+  font-weight: var(--weight-strong);
+  fill: var(--ink);
+}
+.actor-card.dimmed,
+.lifeline.dimmed {
+  opacity: 0.3;
+}
+
+.lifeline {
+  stroke: var(--line);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+}
+
+.message-line {
+  stroke: var(--ink-2);
+  stroke-width: 1.6;
+  fill: none;
+}
+.message-line.error {
+  stroke: var(--error);
+  stroke-dasharray: 5 3;
+}
+.message-arrow {
+  fill: var(--ink-2);
+}
+.message-arrow.error {
+  fill: var(--error);
+}
+.message-label-bg {
+  fill: var(--bg);
+  stroke: var(--ink-2);
+  stroke-width: 1.2;
+}
+.message-label-bg.error {
+  stroke: var(--error);
+}
+.message-label {
+  font-family: var(--font-ui);
+  font-size: var(--size-note);
+  font-weight: var(--weight-strong);
+  fill: var(--ink);
+}
+
+/* Cartes de contenu chiffré (enveloppes) : fond teinté, en-tête, champs, cadenas en médaillon. */
+.envelope { cursor: help; }
+.envelope-bg {
+  transition: opacity 0.15s ease;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.12));
+}
+/* Enveloppe imbriquée (§4.3, chiffrement emboîté) : ombre un peu plus marquée pour lire la
+   mini-carte comme posée sur sa mère, plutôt qu'à plat avec elle. */
+.envelope-bg--nested {
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.22));
+}
+.envelope-header {
+  font-family: var(--font-ui);
+  font-size: var(--size-note);
+  font-weight: var(--weight-strong);
+  fill: var(--ink);
+}
+.envelope-header--nested {
+  font-size: 11px;
+}
+.field-line {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  fill: var(--ink-2);
+}
+.envelope.dimmed .envelope-bg,
+.envelope.dimmed .envelope-header,
+.envelope.dimmed .field-line {
+  opacity: 0.3;
+}
+
+.icon-lock rect { filter: drop-shadow(0 1px 1px rgba(0,0,0,0.12)); }
+
+/* Bandes de phase (§5.15) : regroupe les étapes consécutives d'une même phase (Échange AS,
+   NEGOTIATE…) sous un filet + une étiquette, jamais une couleur (§4.1, §5.2 réservent la teinte
+   à la clé). Fond à peine plus soutenu que --bg pour rester lisible une fois toute la timeline
+   affichée, sans jamais rivaliser avec les aplats colorés des enveloppes. */
+.phase-band {
+  fill: var(--surface);
+  fill-opacity: 0.55;
+  pointer-events: none;
+}
+.phase-divider {
+  stroke: var(--line);
+  stroke-width: 1;
+  pointer-events: none;
+}
+.phase-label {
+  font-family: var(--font-ui);
+  font-size: var(--size-note);
+  font-weight: var(--weight-strong);
+  fill: var(--ink-2);
+  pointer-events: none;
+}
+
+/* Fil de clé épinglé (§5.15) : trait + points reliant toutes les occurrences d'une clé dans la
+   scène, par-dessus le reste (append en dernier dans le <svg>), jamais interactif lui-même. */
+.key-thread {
+  pointer-events: none;
+}
+.key-thread-line {
+  fill: none;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-dasharray: 1 6;
+  opacity: 0.9;
+}
+.key-thread-dot {
+  stroke: var(--bg);
+  stroke-width: 1.5;
+}
+
+/* Erreur : code affiché, distinct des couleurs de clé (ambre/brun, jamais rouge, §14). */
+.error-banner {
+  color: var(--error);
+  font-weight: var(--weight-strong);
+  font-size: var(--size-text);
+  border: 1.5px dashed var(--error);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+  background: color-mix(in srgb, var(--error) 10%, transparent);
+}
+
+.calc-field {
+  margin-bottom: var(--space-3);
+}
+.calc-field .calc-label {
+  font-size: var(--size-note);
+  color: var(--ink-2);
+  display: block;
+  margin-bottom: var(--space-1);
+}
+.calc-value {
+  font-family: var(--font-mono);
+  font-size: var(--size-note);
+  word-break: break-all;
+  cursor: help;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+.calc-size {
+  font-size: var(--size-note);
+  color: var(--ink-2);
+  margin-left: var(--space-1);
+}
+.copy-btn {
+  font-size: var(--size-note);
+  font-family: inherit;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1px var(--space-1);
+  cursor: pointer;
+  margin-left: var(--space-1);
+}
+
+/* Arbre de dérivation des clés (§9). */
+.key-tree {
+  display: block;
+}
+.key-node-group.dimmed {
+  opacity: 0.3;
+}
+.key-node-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  fill: var(--ink);
+}
+.tree-edge-label {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  fill: var(--ink-2);
+}
+
+/* Boutons divers (entrées de la démonstration : « Valeurs MS-NLMP », « Nouvelles valeurs
+   aléatoires »). La navigation pas à pas a disparu avec §5.10 (timeline continue). */
+.nav-btn {
+  font-size: var(--size-text);
+  font-family: inherit;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+  color: var(--ink);
+}
+.nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Boutons de zoom flottants au-dessus de la scène (§5.10). */
+.zoom-btn {
+  font-size: var(--size-text);
+  font-family: inherit;
+  background: none;
+  border: none;
+  color: var(--ink);
+  cursor: pointer;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  line-height: 1;
+}
+.zoom-btn:hover {
+  background: color-mix(in srgb, var(--focus) 16%, transparent);
+}
+.zoom-btn--reset {
+  font-size: var(--size-note);
+  color: var(--ink-2);
+}
+.zoom-label {
+  font-size: var(--size-note);
+  font-family: var(--font-mono);
+  color: var(--ink-2);
+  min-width: 3.6em;
+  text-align: center;
+}
+
+/* Lignes de la timeline (une par étape, §5.10). Bande de survol invisible mais cliquable sur
+   toute la largeur, et un filet de couleur à gauche (couleur de l'acteur principal) qui
+   s'intensifie au survol/focus, la colonne de droite change alors pour cette étape. */
+.row-hover {
+  fill: transparent;
+  pointer-events: all;
+}
+.timeline-row:hover .row-hover,
+.timeline-row:focus .row-hover,
+.timeline-row:focus-within .row-hover {
+  fill: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.row-accent {
+  opacity: 0.3;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+.timeline-row:hover .row-accent,
+.timeline-row:focus .row-accent,
+.timeline-row:focus-within .row-accent {
+  opacity: 1;
+}
+.message-label-bg--internal {
+  fill: var(--surface);
+  stroke: var(--line);
+  stroke-dasharray: 3 3;
+}
+.message-label--internal {
+  fill: var(--ink-2);
+  font-style: italic;
+}
+.row-error-code {
+  font-family: var(--font-mono);
+  font-size: var(--size-note);
+  font-weight: var(--weight-strong);
+  fill: var(--error);
+}
+
+/* Colonne de droite : phrase -> explication précise -> valeurs (§5.8, redessiné). */
+.step-title {
+  font-size: var(--size-title);
+  font-weight: var(--weight-strong);
+  display: block;
+  margin-bottom: var(--space-2);
+}
+.step-phrase {
+  font-size: 17px;
+  line-height: 1.5;
+}
+.step-formula {
+  font-size: var(--size-formula);
+  margin-bottom: var(--space-3);
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.step-formula .katex-display,
+.step-formula .katex {
+  max-width: 100%;
+  white-space: normal;
+}
+.step-formula[hidden] {
+  display: none;
+}
+.step-detail {
+  font-size: var(--size-text);
+  color: var(--ink-2);
+  line-height: 1.55;
+}
+.step-detail[hidden] {
+  display: none;
+}
+
+/* Aperçu de situation (§5.17), affiché dans .step-detail au survol du champ Situation : un
+   intitulé court puis un plan de l'échange, groupé par phase quand elle est renseignée (§5.15). */
+.overview-label {
+  font-size: var(--size-note);
+  font-weight: var(--weight-strong);
+  color: var(--ink-2);
+  margin: 0 0 var(--space-1) 0;
+}
+/* Résumé d'une situation (§5.17) : un enchaînement numéroté, dont les pastilles sont reliées par
+   un trait pointillé, même grammaire visuelle que les lignes de vie de la scène (§5.9). La
+   pastille reprend la couleur de repère du panneau (--panel-accent, §5.10), jamais une couleur de
+   clé (§4.1) ; le numéro, lui, est lisible en encre secondaire dans les deux thèmes. */
+.overview-steps {
+  margin: 0 0 var(--space-1) 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: overview;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.overview-steps li {
+  position: relative;
+  counter-increment: overview;
+  padding-left: 27px;
+  font-size: var(--size-text);
+  line-height: 1.5;
+}
+.overview-steps li::before {
+  content: counter(overview);
+  position: absolute;
+  left: 0;
+  top: 1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  font-size: var(--size-note);
+  font-weight: var(--weight-strong);
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--panel-accent, var(--ink-2)) 16%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--panel-accent, var(--line)) 35%, var(--line));
+}
+.overview-steps li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 9px;
+  top: 22px;
+  bottom: -8px;
+  border-left: 1px dashed var(--line);
+}
+
+/* Relation au secret racine, à côté du nom de la clé dans la légende (§5.19) : en encre
+   secondaire et sans gras, pour rester lisible sans concurrencer le nom. */
+.legend-origin {
+  font-size: var(--size-note);
+  color: var(--ink-2);
+  font-weight: var(--weight-regular);
+  opacity: 0.95;
+}
+.legend-origin::before {
+  content: "· ";
+}
+
+/* Légende (§5.5). */
+.legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--size-note);
+  padding: 3px var(--space-2) 3px 3px;
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  cursor: default;
+  background: var(--surface);
+}
+.legend-chip .legend-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.legend-chip.dimmed {
+  opacity: 0.35;
+}
+/* Clé épinglée (§5.15) : bordure et texte renforcés plutôt qu'une nouvelle couleur, la couleur
+   de la clé elle-même (déjà portée par le chip) suffit à dire laquelle. */
+.legend-chip.pinned {
+  border-width: 2px;
+  font-weight: var(--weight-strong);
+}
+
+/* Liens de documentation (§5.6). */
+.doclink {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px dotted var(--ink-2);
+}
+.doclink sup {
+  font-size: 9px;
+  color: var(--ink-2);
+  margin-left: 1px;
+}
+
+/* Octets abrégés (§5.4). */
+.bytes-abbrev {
+  font-family: var(--font-mono);
+  font-size: var(--size-note);
+  cursor: help;
+}
+
+/* Cadres dédiés au survol (§5.8) : bordure et pointe de la couleur de l'élément survolé. */
+.tooltip-popover {
+  position: fixed;
+  max-width: 320px;
+  background: var(--surface);
+  border: 2px solid var(--accent, var(--line));
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  font-size: var(--size-note);
+  color: var(--ink);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  z-index: 1000;
+}
+.tooltip-popover::before {
+  content: "";
+  position: absolute;
+  left: var(--arrow-left, 20px);
+  top: -7px;
+  width: 12px;
+  height: 12px;
+  background: var(--surface);
+  border-left: 2px solid var(--accent, var(--line));
+  border-top: 2px solid var(--accent, var(--line));
+  transform: translateX(-50%) rotate(45deg);
+}
+.tooltip-popover--above::before {
+  top: auto;
+  bottom: -7px;
+  border-left: none;
+  border-top: none;
+  border-right: 2px solid var(--accent, var(--line));
+  border-bottom: 2px solid var(--accent, var(--line));
+}
+.tooltip-popover[hidden] {
+  display: none;
+}
+.tooltip-popover p {
+  margin: 0 0 var(--space-2) 0;
+}
+.tooltip-popover p:first-child {
+  font-weight: var(--weight-strong);
+}
+.tooltip-popover p:last-child {
+  margin-bottom: 0;
+}
+
+/* Boutons ronds de la barre du haut : la bascule de thème (§5.12) et le retour à la carte des
+   magasins (§17), qui partagent exactement la même géométrie puisqu'ils sont posés côte à côte
+   dans le même coin (.topbar-nav, layout.css). */
+.theme-toggle,
+.round-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.theme-toggle:hover,
+.round-btn:hover {
+  color: var(--ink);
+  border-color: var(--focus);
+}
+
+.key[class*="key--"] {
+  font-weight: var(--weight-strong);
+}

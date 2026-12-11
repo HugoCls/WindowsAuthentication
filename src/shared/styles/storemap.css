@@ -1,0 +1,744 @@
+/* Carte 3D des magasins (§17). Révision du 11 décembre 2026 : une scène où les objets flottent,
+   plus de cartes ni de vignettes, et aucun texte en dehors du nom des magasins et des étiquettes
+   portées par les objets eux-mêmes. Le reste apparaît au survol ou au focus, dans un panneau
+   attaché à l'objet.
+
+   Les objets sont de vrais volumes (perspective CSS + transform-style: preserve-3d), pas des
+   dessins en fausse perspective : c'est ce qui permet au balancement de les faire tourner sur
+   eux-mêmes. Leurs faces sont teintées par mélange de la couleur de repère du magasin
+   (--store-accent, une couleur hors clé déjà établie en §5.10). Ces nuances ne dépendent pas du
+   thème : un objet éclairé garde ses faces claires et sombres dans les deux thèmes, comme un
+   objet réel ; la scène autour de lui, elle, suit les jetons de thème (§5.7). */
+
+/* Masquer une vue entière : `hidden` seul ne suffit pas, parce que `display: none` de la feuille
+   du navigateur perd contre les `display: grid` de .main et `display: flex` de .bottombar, qui
+   sont plus spécifiques. Sans ce !important, les deux vues se superposaient (défaut vu au premier
+   rendu de la carte). */
+#app > [hidden] {
+  display: none !important;
+}
+
+/* La scène occupe toute la place disponible et ne défile pas : c'est un espace, pas un document.
+   Le repli des petits écrans, en bas de cette feuille, repasse en liste et redonne le défilement. */
+.map-pane {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  /* Un espace, pas une page blanche : une lumière haute, et un sol qui s'assombrit vers le bas,
+     construits avec les jetons du thème pour rester justes en clair comme en sombre. */
+  background:
+    radial-gradient(140% 100% at 50% 2%, color-mix(in srgb, var(--surface) 85%, var(--bg)) 0%, var(--bg) 58%),
+    linear-gradient(to bottom, transparent 55%, color-mix(in srgb, var(--ink) 7%, transparent) 100%),
+    var(--bg);
+}
+
+/* Fond : une nappe de lumière par magasin, centrée sur lui, et quelques poussières qui dérivent.
+   Rien d'autre, et surtout aucune couleur nouvelle (§4.1) : chaque nappe reprend la couleur de
+   repère de son magasin, très diluée dans le fond du thème. */
+.smap-sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.smap-glow {
+  position: absolute;
+  width: 620px;
+  height: 620px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--store-accent) 22%, transparent), transparent 70%);
+}
+.smap-mote {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--ink-2);
+  animation: smap-drift var(--drift, 18s) var(--drift-delay, 0s) ease-in-out infinite alternate;
+}
+@keyframes smap-drift {
+  from {
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    transform: translate3d(14px, -14px, 0);
+  }
+}
+
+/* Les routes entre magasins : derrière les objets, devant le fond. La couche ne capte le
+   pointeur que sur les routes elles-mêmes (voir .lane-hit), jamais sur le vide. */
+.smap-lanes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.smap-lanes-svg {
+  display: block;
+  overflow: visible;
+}
+.lane-line {
+  stroke-width: 1.8;
+  stroke-opacity: 0.5;
+  stroke-linecap: round;
+  stroke-dasharray: 5 9;
+  animation: lane-flow 2.4s linear infinite;
+  transition: stroke-opacity 0.2s ease, stroke-width 0.2s ease;
+}
+@keyframes lane-flow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+.lane-dot {
+  opacity: 0.8;
+  filter: drop-shadow(0 0 3px currentColor);
+}
+/* Zone de survol large : une courbe de 1,6 px serait introuvable au pointeur. */
+.lane-hit {
+  stroke: transparent;
+  stroke-width: 16;
+  pointer-events: stroke;
+  cursor: help;
+}
+/* Routes du magasin survolé : elles s'allument, les autres s'effacent, pour qu'on lise d'un
+   coup ce à quoi ce magasin tient. */
+.smap-lane.lane--on .lane-line {
+  stroke-opacity: 0.95;
+  stroke-width: 2.6;
+}
+.smap-lane.lane--on .lane-dot {
+  opacity: 1;
+}
+.smap-lane.lane--off .lane-line {
+  stroke-opacity: 0.14;
+}
+.smap-lane.lane--off .lane-dot {
+  opacity: 0.2;
+}
+.smap-lane:hover .lane-line {
+  stroke-opacity: 1;
+  stroke-width: 2.6;
+}
+
+/* Le champ : les objets y sont posés en pourcentage de sa largeur et de sa hauteur (left/top
+   venant du JS, d'après la carte), donc la composition tient à toutes les tailles d'écran.
+   Transparent au pointeur, sauf sur les objets eux-mêmes : sans cela, le champ recouvrirait les
+   routes et personne ne pourrait les survoler. */
+.smap-field {
+  position: absolute;
+  inset: 0;
+  padding: var(--space-4);
+  pointer-events: none;
+}
+.smap-item {
+  pointer-events: auto;
+}
+
+.smap-item {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+}
+/* L'objet survolé et son panneau passent devant les autres : sans cela, un objet voisin (son
+   volume et son nom) se peint par-dessus le panneau, puisque chaque objet en 3D crée son propre
+   contexte d'empilement. */
+.smap-item:hover,
+.smap-item.open,
+.smap-item.sticky {
+  z-index: 6;
+}
+
+/* L'objet et son nom : le seul texte visible de la scène tant qu'on ne survole rien. */
+.smap-open {
+  display: block;
+  width: 220px;
+  /* Marge intérieure plutôt que nulle : la zone de survol déborde un peu l'objet, ce qui évite
+     de la perdre au moindre tremblement du pointeur près du bord. */
+  padding: 8px 0 6px;
+  border: none;
+  background: transparent;
+  font-family: var(--font-ui);
+  color: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+/* Seul ce calque bouge au survol : la boîte du bouton, elle, ne change jamais de place ni de
+   taille, donc le survol ne peut pas se perdre tout seul. */
+.smap-lift {
+  display: block;
+  transition: transform 0.18s ease;
+}
+.smap-item:hover .smap-lift,
+.smap-item.open .smap-lift,
+.smap-item.sticky .smap-lift {
+  transform: translateY(-6px) scale(1.04);
+}
+.smap-name {
+  display: block;
+  margin-top: var(--space-2);
+  font-size: var(--size-title);
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+}
+.smap-open:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 6px;
+  border-radius: 12px;
+}
+
+/* --- Les objets en volume ------------------------------------------------------------------- */
+/* La scène porte la perspective, la montée/descente et l'ombre au sol ; l'objet, lui, tourne à
+   l'intérieur. L'ombre reste donc dans l'axe quand l'objet se balance, et elle respire avec lui :
+   elle se resserre quand il monte, comme une ombre réelle. */
+.smap-object {
+  position: relative;
+  display: block;
+  height: 208px;
+  perspective: 820px;
+  perspective-origin: 50% 42%;
+  animation: smap-bob var(--bob, 11s) var(--bob-delay, 0s) ease-in-out infinite alternate;
+}
+@keyframes smap-bob {
+  from {
+    transform: translateY(7px);
+  }
+  to {
+    transform: translateY(-9px);
+  }
+}
+.smap-object::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 160px;
+  height: 24px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(8, 12, 18, 0.32), rgba(8, 12, 18, 0));
+  pointer-events: none;
+  animation: smap-bob-shadow var(--bob, 11s) var(--bob-delay, 0s) ease-in-out infinite alternate;
+}
+@keyframes smap-bob-shadow {
+  from {
+    transform: translateX(-50%) scale(1.06);
+    opacity: 1;
+  }
+  to {
+    transform: translateX(-50%) scale(0.84);
+    opacity: 0.72;
+  }
+}
+
+.store3d {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: block;
+  transform-style: preserve-3d;
+  animation: smap-sway var(--sway, 18s) ease-in-out infinite alternate;
+}
+/* Balancement plutôt que rotation complète : on perçoit le volume sans jamais perdre la face
+   avant, qui porte ce qui se lit (tiroirs F et V, serrures, porte). */
+@keyframes smap-sway {
+  from {
+    transform: rotateX(-11deg) rotateY(-21deg);
+  }
+  to {
+    transform: rotateX(-7deg) rotateY(21deg);
+  }
+}
+/* Au survol, l'objet s'immobilise pour se laisser regarder : le balancement et la montée sont
+   mis en pause, et c'est le bouton qui porte le soulèvement (une animation en cours l'emporterait
+   sur un transform posé au survol, et rien ne bougerait). */
+.smap-item:hover .store3d,
+.smap-item:hover .smap-object,
+.smap-item:hover .smap-object::after,
+.smap-item.open .store3d,
+.smap-item.open .smap-object,
+.smap-item.open .smap-object::after,
+.smap-item.sticky .store3d,
+.smap-item.sticky .smap-object,
+.smap-item.sticky .smap-object::after {
+  animation-play-state: paused;
+}
+
+.s3-box {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: block;
+  transform-style: preserve-3d;
+}
+.s3-face {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: block;
+  transform-style: preserve-3d;
+  border: 1px solid color-mix(in srgb, var(--store-accent) 55%, #000);
+  background: var(--store-accent);
+}
+.s3-top {
+  background: color-mix(in srgb, #fff 42%, var(--store-accent));
+}
+.s3-front {
+  background: color-mix(in srgb, #fff 12%, var(--store-accent));
+}
+.s3-left {
+  background: color-mix(in srgb, #fff 24%, var(--store-accent));
+}
+.s3-right {
+  background: color-mix(in srgb, #000 26%, var(--store-accent));
+}
+.s3-back {
+  background: color-mix(in srgb, #000 34%, var(--store-accent));
+}
+.s3-bottom {
+  background: color-mix(in srgb, #000 44%, var(--store-accent));
+}
+.s3-lid .s3-face,
+.s3-base .s3-face {
+  border-color: color-mix(in srgb, var(--store-accent) 40%, #000);
+}
+
+/* SAM : les deux tiroirs, étiquetés F et V (§15.1). */
+.s3-drawer {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  transform: translateZ(4px);
+  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, #000 22%, var(--store-accent));
+  background: color-mix(in srgb, #fff 26%, var(--store-accent));
+}
+.s3-drawer-label {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: var(--weight-strong);
+  color: rgba(255, 255, 255, 0.95);
+}
+.s3-drawer-pull {
+  width: 36px;
+  height: 7px;
+  border-radius: 4px;
+  background: color-mix(in srgb, #000 36%, var(--store-accent));
+}
+
+/* LSA et LSASS : parois translucides, et ce que le coffre garde qui flotte dedans. */
+.store3d--glass .s3-face {
+  opacity: 0.42;
+}
+.store3d--glass .s3-front,
+.store3d--glass .s3-top {
+  opacity: 0.3;
+}
+.s3-float {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  white-space: nowrap;
+  padding: 3px 7px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #fff;
+  background: color-mix(in srgb, #000 30%, var(--store-accent));
+  border: 1px solid color-mix(in srgb, #fff 35%, var(--store-accent));
+}
+
+/* DPAPI et NTDS.dit : serrures, porte, plaque. */
+.s3-keyhole {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  transform: translateZ(3px);
+  background: color-mix(in srgb, #000 55%, var(--store-accent));
+}
+.s3-keyhole::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  width: 7px;
+  height: 11px;
+  transform: translateX(-50%);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  background: color-mix(in srgb, #000 55%, var(--store-accent));
+}
+.s3-door {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 104px;
+  height: 104px;
+  transform: translate(-50%, -50%) translateZ(7px);
+  border-radius: 50%;
+  border: 5px solid color-mix(in srgb, #000 22%, var(--store-accent));
+  background: color-mix(in srgb, #fff 20%, var(--store-accent));
+  transform-style: preserve-3d;
+}
+.s3-door-hub {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34px;
+  height: 34px;
+  transform: translate(-50%, -50%) translateZ(4px);
+  border-radius: 50%;
+  background: color-mix(in srgb, #000 30%, var(--store-accent));
+}
+.s3-door-hub::before,
+.s3-door-hub::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, #000 30%, var(--store-accent));
+}
+.s3-door-hub::before {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.s3-door-hub::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+.s3-keyhole--door {
+  left: 50%;
+  top: 74px;
+  transform: translate(-50%, 0) translateZ(3px);
+}
+.s3-plate {
+  position: absolute;
+  left: 50%;
+  bottom: 7px;
+  transform: translateX(-50%) translateZ(4px);
+  padding: 1px 8px;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #fff;
+  background: color-mix(in srgb, #000 40%, var(--store-accent));
+}
+
+
+/* --- Le panneau, au survol ou au focus seulement -------------------------------------------- */
+/* Il vit à l'intérieur de l'élément survolé : le pointeur qui y entre reste donc dans la zone de
+   survol (il peut lire, suivre un lien, cliquer un schéma) et le clavier y tabule naturellement,
+   sans gestionnaire de fermeture différée. */
+.smap-panel {
+  position: absolute;
+  z-index: 3;
+  width: 420px;
+  max-width: calc(100vw - 2 * var(--space-5));
+  max-height: min(60vh, 540px);
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-4);
+  border: 1.5px solid color-mix(in srgb, var(--store-accent) 50%, var(--line));
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--store-accent) 20%, rgba(12, 16, 22, 0.28));
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0s linear 0.16s;
+  text-align: left;
+}
+.smap-item:hover .smap-panel,
+.smap-item.open .smap-panel,
+.smap-item.sticky .smap-panel {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+/* Place du panneau : à côté de l'objet, centré sur sa hauteur, du côté où il reste de la place
+   (classe posée par le JS d'après la position de l'objet dans la scène). Le JS le recale ensuite
+   s'il dépasse encore (fitPanel). */
+.smap-panel {
+  top: 50%;
+  transform: translateY(-50%) translateX(var(--panel-slide, 8px));
+}
+.smap-item--side-right .smap-panel {
+  left: calc(100% + 14px);
+}
+.smap-item--side-left .smap-panel {
+  right: calc(100% + 14px);
+  --panel-slide: -8px;
+}
+/* Passerelle invisible entre l'objet et son panneau : sans elle, traverser les 14 px qui les
+   séparent fait sortir de la zone de survol, et le panneau se referme sous le pointeur. */
+.smap-panel::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 20px;
+}
+.smap-item--side-right .smap-panel::before {
+  left: -20px;
+}
+.smap-item--side-left .smap-panel::before {
+  right: -20px;
+}
+.smap-item:hover .smap-panel,
+.smap-item.open .smap-panel,
+.smap-item.sticky .smap-panel {
+  transform: translateY(-50%);
+}
+
+/* Ligne de zone : la seule mention de l'endroit (« Sur la machine », « Sur le contrôleur de
+   domaine »), qui remplace les intertitres de l'ancienne mise en page. */
+.smap-zone-line {
+  margin: 0 0 2px;
+  font-size: var(--size-note);
+  font-weight: var(--weight-strong);
+  color: color-mix(in srgb, var(--store-accent) 70%, var(--ink-2));
+  line-height: 1.35;
+}
+.smap-zone-hint {
+  font-weight: var(--weight-regular);
+  color: var(--ink-2);
+}
+.smap-zone-hint::before {
+  content: " · ";
+}
+.smap-panel-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-2);
+}
+.smap-panel-title {
+  margin: 0;
+  font-size: var(--size-title);
+  font-weight: var(--weight-strong);
+}
+.smap-shape-label {
+  font-size: var(--size-note);
+  color: var(--ink-2);
+}
+
+/* Les étiquettes portées par l'objet lui-même (F et V sur les tiroirs de la SAM), expliquées là
+   où on les lit : deux lettres sans légende ne sont pas une information (§15.1). */
+.smap-labels {
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid color-mix(in srgb, var(--store-accent) 45%, var(--line));
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: color-mix(in srgb, var(--store-accent) 7%, var(--surface));
+  font-size: var(--size-note);
+  color: var(--ink-2);
+  line-height: 1.45;
+}
+.smap-labels li + li {
+  margin-top: 3px;
+}
+/* --- Ce que le magasin garde --------------------------------------------------------------- */
+.smap-subtitle {
+  margin: 0 0 6px;
+  font-size: var(--size-text);
+  line-height: 1.45;
+}
+.smap-where {
+  margin: 0 0 6px;
+  font-size: var(--size-note);
+  color: var(--ink-2);
+  line-height: 1.45;
+}
+.smap-where-label {
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+}
+.smap-heading {
+  font-size: var(--size-note);
+  font-weight: var(--weight-strong);
+  color: var(--ink-2);
+  margin: 10px 0 5px;
+}
+
+.smap-holds {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.smap-hold {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  flex-wrap: wrap;
+  padding: 4px var(--space-2);
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--hold-color) 9%, var(--surface));
+  cursor: help;
+}
+.smap-hold:hover,
+.smap-hold:focus-visible {
+  border-color: color-mix(in srgb, var(--hold-color) 45%, var(--line));
+}
+/* La pièce qui n'est pas dans ce magasin : trait interrompu et fond retiré, parce qu'elle n'y
+   est pas, et non parce qu'elle compterait moins. */
+.smap-hold--outside {
+  background: transparent;
+  border: 1px dashed color-mix(in srgb, var(--hold-color) 45%, var(--line));
+}
+.smap-hold-dot {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  align-self: center;
+  border-radius: 50%;
+  background: var(--hold-color);
+}
+.smap-hold--outside .smap-hold-dot {
+  background: transparent;
+  border: 2px solid var(--hold-color);
+}
+.smap-hold-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--size-note);
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+  line-height: 1.4;
+}
+.smap-hold-tag {
+  flex: none;
+  font-size: var(--size-note);
+  color: var(--ink-2);
+  font-style: italic;
+}
+.smap-hold.dimmed {
+  opacity: 0.35;
+}
+
+.smap-situations {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.smap-situation {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  text-align: left;
+  padding: 6px var(--space-3);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-family: var(--font-ui);
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.smap-situation:hover,
+.smap-situation:focus-visible {
+  border-color: color-mix(in srgb, var(--store-accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--store-accent) 10%, var(--surface));
+}
+.smap-situation-title {
+  font-size: var(--size-text);
+  font-weight: var(--weight-strong);
+}
+.smap-situation-desc {
+  font-size: var(--size-note);
+  color: var(--ink-2);
+  line-height: 1.35;
+}
+
+/* Titre de la documentation dans la barre du haut, en vue carte : il n'y a alors ni mode, ni
+   situation, ni variante à régler, la carte elle-même est le sélecteur (§17). */
+.topbar-title {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.topbar-title h1 {
+  font-size: var(--size-text);
+  font-weight: var(--weight-strong);
+  margin: 0;
+}
+.topbar-title p {
+  margin: 0;
+  font-size: var(--size-note);
+  color: var(--ink-2);
+}
+
+
+/* Mouvement réduit (§5.8) : plus de balancement, plus de dérive, plus de flottement, et un angle
+   fixe qui montre quand même deux faces, donc le volume. L'animation est coupée par son nom
+   (animation: none), parce que la règle globale de tokens.css force déjà la durée en !important. */
+@media (prefers-reduced-motion: reduce) {
+  .store3d {
+    animation: none;
+    transform: rotateX(-9deg) rotateY(-18deg);
+  }
+  .smap-object,
+  .smap-object::after,
+  .smap-mote,
+  .lane-line {
+    animation: none;
+  }
+  .smap-item:hover .smap-lift,
+  .smap-item.open .smap-lift,
+  .smap-item.sticky .smap-lift {
+    transform: none;
+  }
+}
+
+/* Écran étroit ou court : la composition libre n'a plus la place de tenir sans chevauchement.
+   La scène redevient une liste centrée qui défile, les objets gardent leur volume et leur
+   panneau au survol. */
+@media (max-width: 1080px), (max-height: 620px) {
+  .map-pane {
+    overflow-y: auto;
+  }
+  .smap-field {
+    position: relative;
+    inset: auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-5);
+    padding: var(--space-4) var(--space-4) 420px;
+  }
+  .smap-item {
+    position: relative;
+    left: auto !important;
+    top: auto !important;
+    transform: none;
+  }
+  .smap-item .smap-panel {
+    top: calc(100% + 12px);
+    left: 50%;
+    right: auto;
+    margin-left: -210px;
+    transform: none;
+  }
+  /* Le panneau passe sous l'objet : la passerelle aussi. */
+  .smap-item .smap-panel::before {
+    top: -18px;
+    bottom: auto;
+    left: 0;
+    right: 0;
+    width: auto;
+    height: 18px;
+  }
+  .smap-item:hover .smap-panel,
+  .smap-item.open .smap-panel,
+  .smap-item.sticky .smap-panel {
+    transform: none;
+  }
+}

@@ -1,0 +1,284 @@
+/* Page d'accueil en constellation (§16). Plein écran, sans bordure ni panneau : un ciel, des
+   étoiles, une planète par documentation, et ce qu'elle contient qui apparaît sous la planète au
+   survol. La couleur n'y porte qu'une chose, l'identité de chaque documentation
+   (--planet-accent, déjà une couleur hors clé, §5.10) ; tout le reste est en neutres. */
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+body {
+  overflow: hidden;
+}
+
+/* L'accueil est un ciel de nuit, quel que soit le thème choisi dans les documentations (demande
+   du 5 décembre 2026 : plus de bascule jour/nuit ici). Sa palette est donc écrite une fois pour
+   toutes, sans variante claire et sans dépendre des jetons de thème : un ciel étoilé sur fond
+   clair n'était ni crédible ni lisible. */
+.hub {
+  --sky-bg: radial-gradient(135% 110% at 50% -12%, #1a2433 0%, #0c111a 46%, #05070c 100%);
+  --sky-ink: #eef2f8;
+  --sky-ink-2: #9dabbf;
+  --star-color: #f4f7ff;
+  --line-color: #28313f;
+
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #05070c;
+}
+
+/* Le ciel occupe tout l'écran : un seul SVG, qui porte les nébuleuses, les étoiles, les étoiles
+   filantes, les lignes de constellation et les planètes. */
+.sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--sky-bg);
+  display: block;
+  /* Les dégradés de <defs> qui utilisent currentColor (halos des étoiles, traînées des étoiles
+     filantes) résolvent cette couleur sur le dégradé lui-même, donc sur ce qu'il hérite d'ici,
+     et pas sur l'élément qui les référence. D'où cette déclaration, à ne pas déplacer. */
+  color: var(--star-color);
+}
+
+/* Coin haut gauche : un petit logo, et rien d'autre (§16.1, révisé : plus de bascule de thème). */
+.hub-corner {
+  position: absolute;
+  top: var(--space-5);
+  left: var(--space-5);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.hub-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-color);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--sky-ink);
+}
+
+/* Nébuleuses : de grandes nappes en dégradé radial, posées derrière les étoiles, pour que le fond
+   cesse d'être parfaitement uniforme sans jamais attirer l'œil. */
+.nebula {
+  pointer-events: none;
+}
+
+/* Étoiles : trois plans de profondeur. Le plan lointain (`.star--far`) ne bouge pas, les deux
+   autres respirent, chacune à son rythme (durée, retard et profondeur du creux `--twinkle-dip`
+   posés en JS). La lumière vient d'un halo rempli d'un dégradé radial (`.star-bloom`) et jamais
+   d'un trait : l'ancien éclat en croix dessiné au trait faisait réticule de visée (défaut relevé
+   le 5 décembre 2026). */
+.star,
+.star-bloom {
+  opacity: var(--star-opacity, 0.5);
+  pointer-events: none;
+}
+.star {
+  fill: var(--star-color);
+}
+.star--mid,
+.star--near,
+.star-bloom {
+  animation: hub-twinkle 9s ease-in-out infinite;
+}
+@keyframes hub-twinkle {
+  0%,
+  100% {
+    opacity: var(--star-opacity, 0.5);
+  }
+  50% {
+    opacity: calc(var(--star-opacity, 0.5) * var(--twinkle-dip, 0.5));
+  }
+}
+
+/* Étoiles filantes : la traînée s'allume, file, s'éteint, puis attend la fin du cycle. Une seule
+   animation par étoile, décalée, donc un passage sporadique plutôt qu'une pluie continue.
+   Deux familles : les courtes (une portion du ciel) et les traversées complètes, plus lentes. */
+.shooting-trail {
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  fill: none;
+}
+.shooting-head {
+  fill: var(--star-color);
+}
+.shooting-star-inner {
+  opacity: 0;
+  animation: hub-shoot 14s linear infinite;
+}
+.crossing-star-inner {
+  opacity: 0;
+  animation: hub-cross 22s linear infinite;
+}
+@keyframes hub-shoot {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  1% {
+    opacity: 0.9;
+  }
+  7% {
+    opacity: 0.9;
+  }
+  11% {
+    transform: translate(var(--travel, 300px), 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(var(--travel, 300px), 0);
+    opacity: 0;
+  }
+}
+@keyframes hub-cross {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  2% {
+    opacity: 0.95;
+  }
+  22% {
+    opacity: 0.95;
+  }
+  28% {
+    transform: translate(var(--travel, 900px), 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(var(--travel, 900px), 0);
+    opacity: 0;
+  }
+}
+
+.constellation-line {
+  stroke: var(--line-color);
+  stroke-width: 1;
+  stroke-dasharray: 3 7;
+  opacity: 0.85;
+}
+.constellation-line.faint {
+  opacity: 0.4;
+}
+
+/* Une planète = un lien. Le focus clavier a exactement le même rendu que le survol (§5.8). */
+.planet {
+  cursor: pointer;
+}
+/* Trace de l'orbite des lunes : un filet continu et très discret. En pointillé, cette ellipse
+   qui croise le globe ajoutait une graduation de plus autour de la planète. */
+.planet-orbit {
+  stroke: var(--planet-accent, var(--sky-ink-2));
+  stroke-width: 1;
+  opacity: 0.22;
+}
+.planet-glow {
+  opacity: 0.85;
+  transition: opacity 0.25s ease;
+}
+/* Anneaux : le plan ne bouge pas, c'est la matière qui défile le long de l'ellipse
+   (`stroke-dashoffset`). Chaque bande a sa phase de départ (`--flow-start`), sa distance par
+   cycle (`--flow`) et sa durée, posées en JS : les zones intérieures vont plus vite. */
+.ring {
+  stroke-linecap: butt;
+  animation: hub-ring-flow 12s linear infinite;
+}
+.ring--clump {
+  stroke-linecap: round;
+}
+@keyframes hub-ring-flow {
+  from {
+    stroke-dashoffset: var(--flow-start, 0px);
+  }
+  to {
+    stroke-dashoffset: calc(var(--flow-start, 0px) + var(--flow, -120px));
+  }
+}
+.ring-back,
+.ring-front {
+  opacity: 0.92;
+}
+.moon-body,
+.moon-shade {
+  stroke: none;
+}
+.planet-name {
+  fill: var(--sky-ink);
+  font-size: var(--size-formula);
+  font-weight: var(--weight-strong);
+}
+.planet-sub {
+  fill: var(--sky-ink-2);
+  font-size: var(--size-note);
+}
+
+/* Ce que contient la documentation : sous la planète, seulement au survol ou au focus. */
+.planet-info {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.planet:hover .planet-info,
+.planet:focus-visible .planet-info {
+  opacity: 1;
+}
+.planet-info-line {
+  fill: var(--sky-ink-2);
+  font-size: var(--size-note);
+}
+.planet-info-modes {
+  fill: var(--sky-ink-2);
+  font-size: var(--size-note);
+  opacity: 0.75;
+}
+.planet-info-open {
+  fill: var(--planet-accent, var(--sky-ink));
+  font-size: var(--size-note);
+  font-weight: var(--weight-strong);
+}
+
+.planet:hover .planet-glow,
+.planet:focus-visible .planet-glow {
+  opacity: 1.35;
+}
+.planet:hover .planet-orbit,
+.planet:focus-visible .planet-orbit {
+  opacity: 0.55;
+}
+.planet:focus-visible {
+  outline: none;
+}
+.planet:focus-visible .planet-limb {
+  stroke: #ffffff;
+  stroke-width: 2.5;
+  stroke-opacity: 0.9;
+}
+
+/* Moins d'animations : plus de scintillement, plus d'étoiles filantes, plus de défilement des
+   anneaux, plus de fondu. Les rotations du globe, des anneaux et des lunes ne sont alors pas
+   émises du tout (hub.js). */
+@media (prefers-reduced-motion: reduce) {
+  .star,
+  .star-bloom,
+  .ring,
+  .shooting-star-inner,
+  .crossing-star-inner {
+    animation: none;
+  }
+  .shooting-star-inner,
+  .crossing-star-inner {
+    opacity: 0;
+  }
+  .planet-glow,
+  .planet-info {
+    transition: none;
+  }
+}

@@ -1,0 +1,85 @@
+/* Jetons de couleur, typographie, espacements (§5.3, §5.7). */
+
+:root {
+  /* Couleurs de base, thème clair de référence (§5.7). */
+  --bg: #FAFBFC;
+  --ink: #1C2128;
+  --ink-2: #5B6470;
+  --line: #D8DDE3;
+  --surface: #EAEDF1;
+  --focus: #0A5FCC;
+  --error: #8A4B00;
+
+  /* Typographie (§5.3) : quatre tailles, deux graisses. */
+  --font-ui: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+  --size-note: 13px;
+  --size-text: 15px;
+  --size-formula: 17px;
+  --size-title: 20px;
+  --weight-regular: 400;
+  --weight-strong: 600;
+
+  --radius: 6px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+
+  /* __KEY_COLORS_LIGHT__ */
+}
+
+@media (prefers-color-scheme: dark) {
+  /* :not([data-theme="light"]) : une bascule manuelle vers le clair (§5.12) l'emporte même si le
+     système est en sombre. */
+  :root:not([data-theme="light"]) {
+    --bg: #16191E;
+    --ink: #E6E9ED;
+    --ink-2: #9BA4AF;
+    --line: #2E343C;
+    --surface: #232933;
+    --focus: #5FA8FF;
+    --error: #E3B341;
+
+    /* __KEY_COLORS_DARK__ */
+  }
+}
+
+/* Bascule manuelle vers le sombre (bouton soleil/lune, §5.12) : l'emporte dans l'autre sens,
+   même si le système est en clair. Mêmes valeurs que le bloc media ci-dessus. */
+:root[data-theme="dark"] {
+  --bg: #16191E;
+  --ink: #E6E9ED;
+  --ink-2: #9BA4AF;
+  --line: #2E343C;
+  --surface: #232933;
+  --focus: #5FA8FF;
+  --error: #E3B341;
+
+  /* __KEY_COLORS_DARK_MANUAL__ */
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--size-text);
+  font-weight: var(--weight-regular);
+  margin: 0;
+  padding: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

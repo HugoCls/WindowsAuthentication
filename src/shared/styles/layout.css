@@ -1,0 +1,354 @@
+/* Mise en page fonctionnelle (§5.8, redessinée le 2026-12-02 puis le même jour en profondeur,
+   §5.10 : timeline continue au lieu d'un lecteur pas à pas, panneau de droite piloté par le
+   survol). Cible bureau ≥1280px, utilisable dès 1024px. */
+
+/* 3 lignes : barre du haut, scène+panneau (flexible), barre du bas. Le bandeau de rappel
+   (§10.1) a été retiré du haut de l'écran (accord explicite, §5.12) ; attention à garder ce
+   nombre de lignes synchronisé avec le nombre d'enfants réels de #app (§5.9 : un track en trop
+   ou en moins décale tout le reste dans le track flexible). La vue carte (§17) ajoute un
+   quatrième enfant, .map-pane, mais jamais un quatrième enfant *visible* : l'un des deux est
+   toujours masqué (hidden, donc display: none, donc hors grille), la carte ou le couple
+   scène + barre du bas. Trois lignes suffisent donc dans les deux vues. */
+#app {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100vh;
+  min-height: 560px;
+}
+
+/* Barre du haut (§5.16, agrandie et regroupée ; §5.17, interrupteurs ramenés à droite du
+   scénario sur la même ligne) : « Scénario » (mode, situation, variante) à gauche, puis
+   « Interrupteurs » (§8) et le thème regroupés à droite (`.topbar-right`). Teintée par la couleur
+   du mode courant (--mode-accent, posée par main.js) pour une identité visuelle par mode (§5.10) :
+   un simple filet + dégradé, jamais de couleur sur les champs eux-mêmes (réservée à la clé,
+   §4.1/§5.2), à l'exception du champ Mode qui reprend cette même couleur de repère (déjà établie
+   hors clé depuis §5.10, voir .topbar-field--accent ci-dessous). */
+.topbar {
+  /* Contexte d'empilement pour le menu du sélecteur de situation (§5.18), qui déborde la barre
+     vers le bas et doit passer au-dessus de la scène. Au-dessus de .scene-pane (z-index 1) :
+     l'en-tête des acteurs (4) et les boutons de zoom (5) sont désormais confinés dans le contexte
+     d'empilement de .scene-pane, donc ils ne peuvent plus recouvrir ce menu. */
+  position: relative;
+  z-index: 10;
+  padding: var(--space-4);
+  border-bottom: 2px solid var(--mode-accent, var(--line));
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--mode-accent, var(--line)) 8%, var(--bg)), var(--bg));
+}
+
+.topbar-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+/* Coin haut gauche (§16.1, étendu aux endpoints) : un tout petit logo qui ramène à la
+   constellation d'accueil, et la bascule de thème juste en dessous, à la même taille. Deux ronds
+   empilés, aucun texte : la barre du haut reste entièrement disponible pour les réglages. */
+.topbar-nav {
+  display: flex;
+  gap: var(--space-3);
+  flex: none;
+  padding-right: var(--space-3);
+  margin-right: var(--space-1);
+  border-right: 1px solid var(--line);
+}
+/* Chaque bouton rond sous sa légende, exactement comme un groupe de la barre : même classe de
+   légende, même écart, donc les textes « Accueil », « Thème », « Scénario » et « Interrupteurs »
+   partagent la même ligne de base (§16.1, révisé le 5 décembre 2026). */
+.topbar-icon-field {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+/* Les deux boutons partagent exactement la même géométrie : c'est la même paire posée côte à
+   côte, et toute différence de taille se voyait immédiatement. */
+.home-link,
+.topbar-icon-field .theme-toggle,
+.topbar-icon-field .round-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  text-decoration: none;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.home-link {
+  color: var(--endpoint-accent, var(--ink-2));
+}
+.home-link:hover {
+  color: var(--ink);
+  border-color: var(--endpoint-accent, var(--focus));
+}
+
+/* Interrupteurs + thème, groupés à l'extrême droite de la ligne (§5.17) : un seul bloc poussé par
+   `margin-left: auto` plutôt qu'une ligne séparée, pour que tout reste sur la même ligne tant que
+   la largeur le permet (et ne passe à la ligne qu'en dessous de la largeur cible, §3). */
+.topbar-right {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+/* Groupe nommé (§5.16) : légende de section au-dessus de ses champs, en sentence case (§5.3 :
+   jamais de capitales ; text-transform: none ci-dessous garde ce choix explicite). */
+.topbar-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.topbar-group-label {
+  font-size: var(--size-note);
+  font-weight: var(--weight-strong);
+  color: var(--ink-2);
+  text-transform: none;
+}
+.topbar-group-fields {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+/* Un champ = médaillon d'icône + légende courte + contrôle (§5.16), pour qu'on sache ce que
+   chaque sélecteur règle sans avoir à le deviner. */
+.topbar-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  padding: 5px var(--space-3);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.topbar-field:hover,
+.topbar-field:focus-within {
+  border-color: var(--focus);
+}
+.topbar-field--accent {
+  border-color: color-mix(in srgb, var(--field-accent, var(--line)) 45%, var(--line));
+  background: color-mix(in srgb, var(--field-accent, var(--line)) 10%, var(--surface));
+}
+
+.topbar-field-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: var(--field-accent, var(--ink-2));
+  background: color-mix(in srgb, var(--field-accent, var(--ink-2)) 16%, var(--surface));
+}
+
+.topbar-field-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+.topbar-field-label {
+  font-size: var(--size-note);
+  color: var(--ink-2);
+  line-height: 1.2;
+}
+/* Légende du champ + étiquette secondaire sur la même ligne (§5.18, révisé) : pour le champ
+   Situation, le groupe de la situation courante (Fonctionnement, Attaques, Délégation…), de sorte
+   qu'on sache dans quelle famille on se trouve sans ouvrir le menu, et sans allonger le bouton. */
+.topbar-field-labelline {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.topbar-field-label--inline {
+  flex: none;
+}
+.topbar-field-tag {
+  flex: none;
+  font-size: var(--size-note);
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0 6px;
+  line-height: 1.35;
+  background: color-mix(in srgb, var(--ink-2) 8%, var(--surface));
+}
+.topbar-field-body select.selector {
+  border: none;
+  background-color: transparent;
+  padding: 0 20px 0 0;
+  font-weight: var(--weight-strong);
+}
+.topbar-field-body select.selector:hover {
+  border-color: transparent;
+}
+
+.toggles {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+/* Centre : scène (gauche, large, zoomable) + colonne d'explication (droite, empilée). */
+.main {
+  display: grid;
+  grid-template-columns: 1fr 380px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Ancre fixe (ne défile jamais) pour les boutons de zoom ; .scene-viewport, son seul enfant
+   visible, défile et zoome indépendamment à l'intérieur (§5.10). */
+.scene-pane {
+  /* `z-index` numérique (et pas seulement `position: relative`) : sans lui.scene-pane ne crée
+     aucun contexte d'empilement et les z-index de ses enfants (.scene-header 4.zoom-controls 5)
+     montent au contexte racine, où ils passaient devant la barre du haut et son menu déroulant
+     (§5.18, correction du 4 décembre 2026). Ici, ils restent locaux à la scène. */
+  position: relative;
+  z-index: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* En-tête des acteurs (§5.11) : reste visible en haut de la scène pendant qu'on descend dans la
+   timeline, un peu comme l'en-tête d'un tableau. Fond opaque pour occulter ce qui défile dessous,
+   filet et ombre légère pour bien le détacher du contenu. Son contenu (.scene-header-inner) suit
+   le défilement horizontal et le zoom de .scene-viewport (synchronisés par main.js) pour rester
+   exactement aligné avec les lignes de vie qu'il prolonge visuellement vers le bas. */
+.scene-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+  z-index: 4;
+}
+.scene-header-inner {
+  transform-origin: 0 0;
+}
+
+/* Zone de défilement/zoom de la timeline (§5.10) : overflow natif pour le défilement au pavé
+   tactile/molette, transform scale() sur .scene-canvas pour le zoom (Ctrl+molette ou boutons). */
+.scene-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: var(--bg);
+}
+
+.scene-canvas {
+  padding: var(--space-5) 0;
+}
+
+/* Au même niveau vertical que les cartes d'acteur, dans l'en-tête, pas au-dessus, pas sur la
+   scène elle-même (§5.14). `top` (posé en JS par main.js, aligné sur cardY de scene.js) est le
+   centre vertical des cartes ; translateY(-50%) centre le bouton dessus comme les cartes. */
+.zoom-controls {
+  position: absolute;
+  transform: translateY(-50%);
+  right: var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  z-index: 5;
+}
+
+.right-panel {
+  border-left: 3px solid var(--panel-accent, var(--line));
+  background: color-mix(in srgb, var(--panel-accent, var(--line)) 5%, var(--bg));
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.panel-section {
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.panel-phrase {
+  background: color-mix(in srgb, var(--panel-accent, var(--surface)) 14%, var(--surface));
+  border-left: 3px solid var(--panel-accent, transparent);
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.panel-heading {
+  font-size: var(--size-note);
+  color: var(--ink-2);
+  font-weight: var(--weight-strong);
+  margin: 0 0 var(--space-2) 0;
+  text-transform: none;
+}
+
+.panel-disclosure {
+  border-bottom: 1px solid var(--line);
+  padding: var(--space-3) var(--space-4);
+}
+.panel-disclosure summary {
+  cursor: pointer;
+  font-size: var(--size-note);
+  font-weight: var(--weight-strong);
+  color: var(--ink-2);
+}
+.panel-disclosure[open] summary {
+  margin-bottom: var(--space-3);
+}
+
+/* Bas : légende de l'étape survolée (§5.5). Plus de navigation pas à pas depuis §5.10 : on
+   parcourt la timeline au défilement/zoom, directement dans la scène. */
+.bottombar {
+  border-top: 1px solid var(--line);
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.bottombar .legend-row {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+@media (max-width: 1100px) {
+  .main {
+    grid-template-columns: 1fr 320px;
+  }
+}
+
+@media (max-width: 860px) {
+  .main {
+    grid-template-columns: 1fr;
+  }
+  .right-panel {
+    border-left: none;
+    border-top: 3px solid var(--panel-accent, var(--line));
+    max-height: 45vh;
+  }
+}
