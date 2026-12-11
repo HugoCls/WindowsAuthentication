@@ -3,7 +3,7 @@
 // timeline continue et panneau piloté par le survol depuis la révision du 2 décembre 2026,
 // §5.10). Aucun mode, aucune situation en dur ici : `startApp(endpoint)` reçoit tout.
 import { endpointMeta } from "./endpoints.js";
-import { findScenarioIn, groupedScenariosIn } from "./scenarioUtils.js";
+import { findScenarioAnywhereIn, findScenarioIn, groupedScenariosIn } from "./scenarioUtils.js";
 import { defaultToggleState, renderToggles } from "./engine/toggles.js";
 import { renderTimeline, familyColor, drawKeyThread, clearKeyThread, HEADER_HEIGHT, HEADER_CARD_OFFSET, SVG_NS } from "./engine/scene.js";
 import { sunIcon, moonIcon, keyIcon, routeIcon, tuneIcon, orbitIcon, cubeIcon } from "./engine/icons.js";
@@ -75,6 +75,63 @@ function rebuildSteps(preserveView = false) {
   renderTimelineAndReset(preserveView);
 }
 
+// --- La vue courante vit dans l'adresse de la page ------------------------------------------
+//
+// Sans cela, un rechargement (Ctrl+R) ramenait l'endpoint Secrets sur sa carte et l'endpoint
+// Authentification sur sa situation par défaut : on perdait l'endroit qu'on était en train de
+// lire (signalé en session le 11 décembre 2026). Le fragment porte donc la vue :
+//   #carte                            la carte des magasins (§17)
+//   #secrets-sam-stockage             une situation
+//   #secrets-sam-stockage/legacy      une situation et sa variante
+// Écrit avec replaceState : l'historique n'est pas encombré, et le bouton Retour continue de
+// quitter la page comme avant. Les interrupteurs, eux, ne sont pas dans l'adresse : ils sont à
+// un clic, et les y mettre rendrait les liens illisibles.
+const MAP_HASH = "carte";
+let applyingHash = false; // garde contre une boucle écriture -> hashchange -> lecture
+
+function writeViewToHash() {
+  if (applyingHash || typeof window === "undefined" || !window.history) return;
+  let hash = MAP_HASH;
+  if (state.view !== "map" && state.scenarioId) {
+    hash = state.scenarioId;
+    if (scenario && state.variant && state.variant !== scenario.defaultVariant) hash += `/${state.variant}`;
+  }
+  if (`#${hash}` !== window.location.hash) window.history.replaceState(null, "", `#${hash}`);
+}
+
+// Rend la vue demandée par l'adresse, ou null si elle ne désigne rien de connu (fragment vide,
+// identifiant d'une situation supprimée depuis, lien d'une autre documentation).
+function readViewFromHash() {
+  if (typeof window === "undefined") return null;
+  const raw = (window.location.hash || "").replace(/^#/, "").trim();
+  if (!raw) return null;
+  if (raw === MAP_HASH) return EP && EP.map ? { view: "map" } : null;
+  const [id, variant] = raw.split("/");
+  const found = findScenarioAnywhereIn(EP, decodeURIComponent(id));
+  if (!found) return null;
+  const known = (found.scenario.variants || []).some((v) => v.id === variant && !v.disabled);
+  return { view: "steps", mode: found.mode, scenarioId: found.scenario.id, variant: known ? variant : null };
+}
+
+// Applique une vue lue dans l'adresse. `applyingHash` empêche de la réécrire au passage.
+function applyView(target) {
+  applyingHash = true;
+  try {
+    if (target.view === "map") showStoreMap(null);
+    else {
+      if (EP.map) openStoreFromMap(target.mode, target.scenarioId);
+      else setScenario(target.mode, target.scenarioId);
+      if (target.variant && target.variant !== state.variant) {
+        state.variant = target.variant;
+        renderTopbar();
+        rebuildSteps(false);
+      }
+    }
+  } finally {
+    applyingHash = false;
+  }
+}
+
 function setScenario(mode, id) {
   state.mode = mode;
   scenario = findScenarioIn(EP, mode, id);
@@ -84,6 +141,7 @@ function setScenario(mode, id) {
   pinnedKeyId = null; // un changement de situation change le sens de toutes les clés (§5.15)
   renderTopbar();
   rebuildSteps(false);
+  writeViewToHash();
 }
 
 // Épingle/désépingle une clé (clic ou Entrée/Espace sur un chip de légende, §5.15) : la mise en
@@ -557,6 +615,7 @@ function renderTopbar() {
         state.variant = id;
         variantSeg.setSelected(id);
         rebuildSteps(true);
+        writeViewToHash();
       },
       "Variante",
       "variante"
@@ -796,6 +855,7 @@ function showStoreMap(focusMode) {
   document.getElementById("bottombar").hidden = true;
   renderTopbar();
   renderMapPane(focusMode);
+  writeViewToHash();
 }
 
 // Ouvre un magasin : on quitte la carte pour le schéma détaillé. L'ordre compte, `.main` doit
@@ -821,10 +881,18 @@ export function startApp(endpoint) {
   const run = () => {
     applyThemeAttr(); // avant le premier rendu, pour éviter un flash du mauvais thème
     buildAppSkeleton();
-    // Un endpoint qui déclare une carte s'ouvre dessus (§17) : on choisit un magasin avant
-    // d'entrer dans un schéma. Les autres s'ouvrent directement sur leur situation par défaut.
-    if (endpoint.map) showStoreMap(null);
+    // L'adresse de la page l'emporte : un rechargement ou un lien partagé rouvre la vue
+    // demandée. À défaut, un endpoint qui déclare une carte s'ouvre dessus (§17), les autres
+    // sur leur situation par défaut.
+    const fromHash = readViewFromHash();
+    if (fromHash) applyView(fromHash);
+    else if (endpoint.map) showStoreMap(null);
     else setScenario(endpoint.defaultMode, endpoint.defaultScenarioId);
+    // Fragment modifié à la main, ou collé dans la barre d'adresse de l'onglet courant.
+    window.addEventListener("hashchange", () => {
+      const target = readViewFromHash();
+      if (target) applyView(target);
+    });
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run);
   else run();

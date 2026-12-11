@@ -8,6 +8,7 @@
 // emploie un MD5 unique avec deux constantes de chaîne, le LSA et NTDS.dit un condensat du sel
 // répété 1000 fois (voir plus bas). Le projet les confondait jusqu'au 11 décembre 2026.
 import { asciiZToBytes, bytesEqual, concatBytes, u32le } from "./bytes.js";
+import { crc32Bytes } from "./crc32.js";
 import { md5 } from "./md5.js";
 import { sha256 } from "./sha256.js";
 import { rc4 } from "./rc4.js";
@@ -188,4 +189,30 @@ export function encryptPekLayerModern(pek, salt, data) {
 
 export function decryptPekLayerModern(pek, salt, data) {
   return aesCbcDecrypt(pek.slice(0, 16), salt, data);
+}
+
+// --- Réplication de l'annuaire (MS-DRSR) : la seule couche de ce fichier qui n'est pas « au
+// repos » ------------------------------------------------------------------------------------
+//
+// Par la voie DCSync, le contrôleur retire lui-même la couche du PEK, puis re-chiffre la valeur
+// de l'attribut sous la clé de session de la connexion de réplication avant de l'envoyer. Ce
+// que le client reçoit n'est donc JAMAIS chiffré sous le PEK : c'est l'erreur que le projet
+// affichait jusqu'au 11 décembre 2026, où l'étape finale de DCSync rejouait la chaîne du
+// fichier. La couche DES par RID, elle, subsiste et reste à retirer côté client.
+//
+// Structure (simplifiée, §10.2 : Microsoft ne publie pas la disposition binaire exacte) :
+//   sel (16 o, en clair) ‖ RC4( MD5(clé de session ‖ sel), CRC32 ‖ valeur )
+export function drsAttributeKey(sessionKey, salt) {
+  return md5(concatBytes(sessionKey, salt));
+}
+
+export function encryptDrsAttribute(sessionKey, salt, value) {
+  return rc4(drsAttributeKey(sessionKey, salt), concatBytes(crc32Bytes(value), value));
+}
+
+// Rend { value, checksumValid } : la somme de contrôle dit si la valeur est arrivée intacte.
+export function decryptDrsAttribute(sessionKey, salt, payload) {
+  const plain = rc4(drsAttributeKey(sessionKey, salt), payload);
+  const value = plain.slice(4);
+  return { value, checksumValid: bytesEqual(plain.slice(0, 4), crc32Bytes(value)) };
 }

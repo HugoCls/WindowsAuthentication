@@ -6,7 +6,7 @@ import { KEY_REGISTRY, FAMILY_COLORS } from "../src/shared/model/keys.js";
 import { DOCS, resolveLinks } from "../src/shared/model/docs.js";
 import { preprocessLatex, katexTrust, katexStrict, KATEX_MACROS } from "../src/shared/model/latex.js";
 import { ENDPOINT_REGISTRY } from "../src/shared/endpoints.js";
-import { groupedScenariosIn, findScenarioIn } from "../src/shared/scenarioUtils.js";
+import { findScenarioAnywhereIn, groupedScenariosIn, findScenarioIn } from "../src/shared/scenarioUtils.js";
 import { STORE_SHAPES } from "../src/shared/engine/storemap.js";
 import { ENDPOINT_AUTHENTIFICATION } from "../src/endpoints/authentification/endpoint.js";
 import { ENDPOINT_SECRETS } from "../src/endpoints/secrets/endpoint.js";
@@ -270,6 +270,30 @@ function summarizeStep(step) {
 // ---------------------------------------------------------------------------
 for (const endpoint of ENDPOINTS) {
   const baseInputs = { ...endpoint.inputs };
+
+  // Identifiants de situation uniques dans tout l'endpoint, tous modes confondus : la vue
+  // mémorisée dans l'adresse de la page (#<id>, §15.0) et findScenarioAnywhereIn() en dépendent,
+  // un doublon rendrait une des deux situations inatteignable par son lien.
+  const seenScenarioIds = new Set();
+  for (const [, list] of Object.entries(endpoint.scenarios)) {
+    for (const scenario of list) {
+      ok(
+        !seenScenarioIds.has(scenario.id),
+        `endpoint '${endpoint.id}' : identifiant de situation unique ('${scenario.id}')`
+      );
+      seenScenarioIds.add(scenario.id);
+    }
+  }
+  // Et le même identifiant se retrouve bien par ce seul identifiant, sans connaître son mode.
+  for (const [mode, list] of Object.entries(endpoint.scenarios)) {
+    for (const scenario of list) {
+      const found = findScenarioAnywhereIn(endpoint, scenario.id);
+      ok(
+        Boolean(found) && found.mode === mode && found.scenario === scenario,
+        `endpoint '${endpoint.id}' : '${scenario.id}' retrouvée par son seul identifiant`
+      );
+    }
+  }
 
   for (const [mode, list] of Object.entries(endpoint.scenarios)) {
     for (const scenario of list) {

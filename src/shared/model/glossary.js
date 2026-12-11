@@ -105,6 +105,13 @@ export const SAM_FV_NOTE =
 export const SAM_QN_NOTE =
   "Q et N sont les deux chaînes constantes du code de Windows qui entrent dans ce condensat : Q = « !@#$%^&*()qwertyUIOPAzxcvbnmQQQQQQQQQQQQ)(*@&% », N = « 0123456789012345678901234567890123456789 », chacune suivie d'un octet nul. Publiques, et sans rôle secret.";
 
+// CRC32 apparaît dans la structure renvoyée par la réplication de l'annuaire (§15.4). Comme
+// DESL ou F et V, c'est un sigle affiché à l'écran : il doit être développé là où il se lit, et
+// surtout il faut dire ce qu'il n'est PAS, puisqu'il voisine avec de vraies fonctions de
+// cryptographie dans la même formule.
+export const CRC32_NOTE =
+  "CRC32 (Cyclic Redundancy Check, 32 bits) est une somme de contrôle, pas une fonction cryptographique : quatre octets calculés sur la valeur, qui détectent une altération accidentelle (transmission, disque) et rien de plus. Elle ne protège contre personne : qui modifie la valeur recalcule le CRC. Ce qui protège ici, c'est le chiffrement sous la clé de session.";
+
 export function glossaryEntry(id) {
   const g = GLOSSARY[id];
   if (!g) throw new Error(`glossaryEntry: id inconnu '${id}'`);

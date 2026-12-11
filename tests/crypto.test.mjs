@@ -1,8 +1,10 @@
 // Vecteurs de test officiels pour les primitives cryptographiques (§10.3 du CLAUDE.md).
 // node tests/crypto.test.mjs doit être entièrement vert avant toute livraison.
 import nodeCrypto from "node:crypto";
+import nodeZlib from "node:zlib";
 
 import { asciiToBytes, bytesToHex, hexToBytes, utf16leToBytes, utf8ToBytes } from "../src/shared/crypto/bytes.js";
+import { crc32, crc32Bytes } from "../src/shared/crypto/crc32.js";
 import { md4 } from "../src/shared/crypto/md4.js";
 import { md5 } from "../src/shared/crypto/md5.js";
 import { sha1 } from "../src/shared/crypto/sha1.js";
@@ -58,6 +60,8 @@ import {
   descrambleBootkey,
   encryptRidHashLegacy,
   encryptRidHashModern,
+  decryptDrsAttribute,
+  encryptDrsAttribute,
   encryptStoreKeyLegacy,
   encryptStoreKeyModern,
   repeatHashMd5,
@@ -944,6 +948,49 @@ function randomBytes(rng, len) {
   ok(
     bytesToHex(mscacheV1(nt, "alice")) !== bytesToHex(mscacheV1(nt, "bob")),
     "le nom d'utilisateur sert de sel : deux comptes au même mot de passe diffèrent"
+  );
+}
+
+// ---------------------------------------------------------------------------
+// CRC32 (IEEE 802.3) et couche de réplication de l'annuaire (MS-DRSR, §15.4).
+// ---------------------------------------------------------------------------
+{
+  // Vecteur classique, et comparaison à node:zlib qui expose la même fonction.
+  ok(crc32(asciiToBytes("123456789")) === 0xcbf43926, "CRC32('123456789') = 0xCBF43926");
+  ok(crc32(new Uint8Array(0)) === 0, "CRC32 de la chaîne vide = 0");
+  // Référence indépendante : node:zlib expose la même fonction depuis Node 20.
+  for (const sample of ["abc", "The quick brown fox jumps over the lazy dog", ""]) {
+    ok(
+      crc32(asciiToBytes(sample)) === nodeZlib.crc32(Buffer.from(sample, "ascii")),
+      `CRC32('${sample.slice(0, 12)}') = valeur de node:zlib`
+    );
+  }
+  eq(crc32Bytes(asciiToBytes("123456789")), hexToBytes("2639f4cb"), "CRC32 sérialisé en petit-boutiste");
+
+  // Attribut renvoyé par GetNCChanges : RC4 sous MD5(clé de session ‖ sel), somme de contrôle
+  // CRC32 en tête du clair. Pas de vecteur officiel publié : aller-retour et rejets (§10.3).
+  const rng = mulberry32(99);
+  const sessionKey = randomBytes(rng, 16);
+  const drsSalt = randomBytes(rng, 16);
+  const value = randomBytes(rng, 16);
+  const payload = encryptDrsAttribute(sessionKey, drsSalt, value);
+  const opened = decryptDrsAttribute(sessionKey, drsSalt, payload);
+  eq(opened.value, value, "attribut de réplication : aller-retour");
+  ok(opened.checksumValid, "attribut de réplication : somme de contrôle valide");
+  const tampered = new Uint8Array(payload);
+  tampered[6] ^= 0x01;
+  ok(
+    !decryptDrsAttribute(sessionKey, drsSalt, tampered).checksumValid,
+    "attribut de réplication : un octet modifié invalide la somme de contrôle"
+  );
+  ok(
+    !decryptDrsAttribute(randomBytes(rng, 16), drsSalt, payload).checksumValid,
+    "attribut de réplication : une autre clé de session ne rend pas la valeur"
+  );
+  ok(
+    bytesToHex(encryptDrsAttribute(sessionKey, drsSalt, value)) !==
+      bytesToHex(encryptDrsAttribute(sessionKey, randomBytes(rng, 16), value)),
+    "attribut de réplication : le sel change le chiffré"
   );
 }
 

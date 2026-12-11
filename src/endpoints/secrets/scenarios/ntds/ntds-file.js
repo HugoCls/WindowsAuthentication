@@ -11,6 +11,7 @@ import {
   ntdsContext,
   ntdsStepAttributeContent,
   ntdsStepBootkeyDc,
+  ntdsStepDirectory,
   ntdsStepBootkeyLevel1,
   ntdsStepKrbtgt,
   ntdsStepPekRandom,
@@ -40,9 +41,13 @@ export const scenarioNtdsFile = {
     ],
   },
 
+  // La structure de l'annuaire est rendue visible par les acteurs : la base, puis les deux objets
+  // qui portent les attributs dont on a besoin (§15.4, demande du 11 décembre 2026).
   actors: [
     { id: "system", label: "Ruche SYSTEM (DC)", family: "machine", icon: "server" },
-    { id: "ntds", label: "NTDS.dit", family: "dc", icon: "server" },
+    { id: "ntds", label: "NTDS.dit (annuaire)", family: "dc", icon: "server" },
+    { id: "objdomaine", label: "Objet DC=corp,DC=local", family: "dc", icon: "object" },
+    { id: "objcompte", label: "Objet CN=alice", family: "dc", icon: "object" },
     { id: "analyse", label: "Poste d'analyse", family: "alice", icon: "client" },
   ],
 
@@ -58,6 +63,8 @@ export const scenarioNtdsFile = {
   buildSteps(ctx) {
     const c = ntdsContext(ctx);
     const steps = [];
+
+    steps.push(ntdsStepDirectory(c, "Prérequis"));
 
     steps.push({
       title: "Deux pièces à réunir",
@@ -93,7 +100,7 @@ export const scenarioNtdsFile = {
         "Exactement la structure de la SAM sur un poste, avec un magasin cent fois plus précieux : le PEK remplace la clé du magasin, et un seul secret couvre tous les comptes du domaine au lieu des comptes locaux d'une machine. La protection est la même, et elle est structurelle : réunir les deux pièces suffit, il n'y a rien à casser.",
       formula:
         "\\begin{aligned} \\mathsf{SYSTEM}\\ \\text{du DC} &\\rightarrow \\key{bootkey} \\\\ \\mathsf{NTDS.dit},\\ \\mathsf{pekList} &\\rightarrow \\key{pek} \\\\ \\mathsf{NTDS.dit},\\ \\mathsf{attribut} &\\rightarrow \\key{nt_alice} \\end{aligned}",
-      actors: ["analyse", "system", "ntds"],
+      actors: ["analyse", "system", "objdomaine", "objcompte"],
       message: null,
       envelopes: [],
       keys: ["bootkey", "pek", "nt_alice"],

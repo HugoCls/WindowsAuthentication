@@ -43,6 +43,7 @@ function stripModuleSyntax(code) {
 // concaténer deux fois le même nom.
 const SHARED_CRYPTO = [
   "shared/crypto/bytes.js",
+  "shared/crypto/crc32.js",
   "shared/crypto/md4.js",
   "shared/crypto/md5.js",
   "shared/crypto/sha1.js",

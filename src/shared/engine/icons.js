@@ -124,6 +124,9 @@ export const ACTOR_ICONS = {
   client: computerIcon,
   server: serverIcon,
   ca: shieldIcon,
+  // Un objet d'annuaire est une liste d'attributs : l'icône de liste le dit mieux qu'un serveur
+  // (ajoutée le 11 décembre 2026, pour faire apparaître la structure de NTDS.dit, §15.4).
+  object: listIcon,
 };
 
 // Icônes de paramètre (barre du haut, §5.16) : une par concept d'interrupteur ou de sélecteur,

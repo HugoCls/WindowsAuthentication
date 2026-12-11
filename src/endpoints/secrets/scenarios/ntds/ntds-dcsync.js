@@ -3,6 +3,7 @@
 // demande les attributs au service d'annuaire (MS-DRSR, GetNCChanges), et c'est le contrôleur qui
 // les déchiffre côté serveur avant de les renvoyer protégés par la clé de session de la réplication.
 // C'est la voie de nxc / secretsdump en mode réplication, la plus courante en pratique.
+import { CRC32_NOTE } from "../../../../shared/model/glossary.js";
 import {
   NTDS_TOGGLES,
   NTDS_KEY_TREE,
@@ -10,6 +11,7 @@ import {
   ntdsStepPekRandom,
   ntdsStepTwoLayers,
   ntdsStepAttributeContent,
+  ntdsStepDirectory,
   ntdsStepReversible,
   ntdsStepKrbtgt,
 } from "./ntds-common.js";
@@ -33,9 +35,13 @@ export const scenarioNtdsDcsync = {
     ],
   },
 
+  // Mêmes objets d'annuaire que pour la voie fichier (§15.4) : ce sont les mêmes attributs des
+  // mêmes objets qui sont demandés, c'est précisément ce qui rend les deux voies équivalentes.
   actors: [
-    { id: "ntds", label: "NTDS.dit", family: "dc", icon: "server" },
-    { id: "dc01", label: "DC01 (service AD)", family: "dc", icon: "server" },
+    { id: "ntds", label: "NTDS.dit (annuaire)", family: "dc", icon: "server" },
+    { id: "objdomaine", label: "Objet DC=corp,DC=local", family: "dc", icon: "object" },
+    { id: "objcompte", label: "Objet CN=alice", family: "dc", icon: "object" },
+    { id: "dc01", label: "DC01 (service d'annuaire)", family: "dc", icon: "server" },
     { id: "client", label: "Compte autorisé", family: "alice", icon: "client" },
   ],
 
@@ -51,6 +57,8 @@ export const scenarioNtdsDcsync = {
   buildSteps(ctx) {
     const c = ntdsContext(ctx);
     const steps = [];
+
+    steps.push(ntdsStepDirectory(c, "Prérequis"));
 
     steps.push({
       title: "Les droits de réplication",
@@ -90,8 +98,9 @@ export const scenarioNtdsDcsync = {
       phrase:
         "C'est le contrôleur qui ouvre ses propres secrets avec son bootkey et son PEK, puis renvoie les attributs sous la clé de session.",
       detail:
-        "Point essentiel : dans cette voie, l'attaquant ne voit jamais ni le bootkey ni le PEK. Le contrôleur retire lui-même la couche du PEK, puis re-chiffre les attributs sous la clé de session de la connexion de réplication. Reste une seule couche à retirer côté client, celle du DES par RID, et c'est tout : c'est la différence de fond avec la voie hors ligne, où il faut rejouer la chaîne entière.",
-      formula: null,
+        "Point essentiel : dans cette voie, l'attaquant ne voit jamais ni le bootkey ni le PEK. Le contrôleur retire lui-même la couche du PEK, puis re-chiffre les attributs sous K_session, la clé de session de la connexion RPC, négociée par Kerberos ou par NTLM selon l'authentification employée et connue des deux côtés. Reste une seule couche à retirer côté client, celle du DES par RID : c'est la différence de fond avec la voie hors ligne, où il faut rejouer la chaîne entière.",
+      formula:
+        "\\mathsf{payload} = \\mathsf{sel} \\cat \\operatorname{RC4}\\big(\\operatorname{MD5}(\\key{sk_drs} \\cat \\mathsf{sel}),\\ \\mathsf{CRC32} \\cat \\operatorname{DES}_{\\mathrm{RID}}(\\key{nt_alice})\\big)",
       actors: ["ntds", "dc01", "client"],
       message: { from: "dc01", to: "client", label: "attributs (clé de session)" },
       // L'enveloppe est scellée par la clé de session de la connexion de réplication, pas par le
@@ -99,18 +108,28 @@ export const scenarioNtdsDcsync = {
       // mauvaise clé). C'est la clé de session Kerberos du service d'annuaire, donc sk_svc.
       envelopes: [
         {
-          key: "sk_svc",
+          key: "sk_drs",
           label: "attributs renvoyés par le DC",
-          opened: true,
-          fields: [{ key: "nt_alice", label: "NT hash" }, { key: "k_krbtgt", label: "clé krbtgt" }],
+          opened: false,
+          fn: "RC4 (clé de session)",
+          fields: ["sel (16 o, en clair)", "CRC32", { key: "nt_alice", label: "NT hash, encore sous DES par RID" }],
         },
       ],
-      keys: ["sk_svc", "nt_alice", "k_krbtgt"],
+      keys: ["sk_drs", "nt_alice"],
+      compute: () => [
+        { label: "Sel de la valeur renvoyée (en clair sur le fil)", bytes: c.f.drsSalt },
+        {
+          label: "Attribut tel qu'il arrive, chiffré sous la clé de session",
+          bytes: c.wirePayload,
+          keyId: "sk_drs",
+          note: `Le PEK a déjà été retiré par le contrôleur : cette valeur n'est plus chiffrée sous lui, et la couche DES par RID est encore en place. Structure simplifiée (§10.2). ${CRC32_NOTE}`,
+        },
+      ],
     });
 
-    // Pas de niveaux à compter ici : le contrôleur a déjà retiré la couche du PEK, d'où
-    // `level` laissé à faux (la voie fichier, elle, numérote ses trois niveaux, §15.4).
-    steps.push(ntdsStepAttributeContent(c, "Ce que tu obtiens"));
+    // Le client n'ouvre pas ce qui était sous le PEK, mais ce qui est arrivé sous la clé de
+    // session : `viaSession` change la formule, l'enveloppe et le calcul (§15.4).
+    steps.push(ntdsStepAttributeContent(c, "Ce que tu obtiens", { viaSession: true }));
     if (c.reversible) steps.push(ntdsStepReversible(c, "Ce que tu obtiens"));
 
     steps.push({
@@ -122,10 +141,10 @@ export const scenarioNtdsDcsync = {
         "C'est la comparaison à retenir entre les deux situations de ce magasin. Hors ligne, il faut les deux pièces et on rejoue toute la chaîne, bootkey compris. Par la réplication, on ne voit jamais ni le bootkey ni le PEK : le contrôleur retire lui-même cette couche et renvoie les attributs sous la clé de session, il ne reste que la couche DES par RID à défaire. Ce qui protège ce chemin n'est donc pas un secret cryptographique, mais une liste de droits sur l'annuaire, ce qui s'audite au lieu de se casser.",
       formula:
         "\\begin{aligned} \\text{hors ligne} :\\ & \\key{bootkey} \\rightarrow \\key{pek} \\rightarrow \\mathsf{attribut} \\\\ \\text{réplication} :\\ & \\text{droits} \\rightarrow \\text{clé de session} \\rightarrow \\mathsf{attribut} \\end{aligned}",
-      actors: ["client", "dc01", "ntds"],
+      actors: ["client", "dc01", "objcompte"],
       message: null,
       envelopes: [],
-      keys: ["bootkey", "pek", "sk_svc", "nt_alice"],
+      keys: ["bootkey", "pek", "sk_drs", "nt_alice"],
     });
 
     steps.push(ntdsStepKrbtgt("Conséquences"));

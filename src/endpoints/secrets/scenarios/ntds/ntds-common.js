@@ -7,14 +7,17 @@
 // fabriques prenant le nom de phase en paramètre (les deux situations n'ordonnent pas les phases
 // de la même manière).
 import { bytesToHex, utf16leToBytes } from "../../../../shared/crypto/bytes.js";
+import { CRC32_NOTE } from "../../../../shared/model/glossary.js";
 import { ntHash } from "../../../../shared/crypto/ntlm.js";
 import { createPrng } from "../../../../shared/crypto/prng.js";
 import {
   applyRidDesLayer,
+  decryptDrsAttribute,
   decryptPekLayerLegacy,
   decryptPekLayerModern,
   decryptStoreKeyModern,
   descrambleBootkey,
+  encryptDrsAttribute,
   encryptPekLayerLegacy,
   encryptPekLayerModern,
   encryptStoreKeyModern,
@@ -39,7 +42,11 @@ export function ntdsFixtures(seed, variant) {
     variant === "legacy"
       ? sealStoreKeyRepeatMd5(bootkey, pekSalt, pek)
       : encryptStoreKeyModern(bootkey, pekSalt, pek);
-  return { bootkey, pekSalt, pek, recordSalt, storedPek };
+  // Couche de réplication (MS-DRSR) : clé de session de la connexion et sel de la valeur
+  // renvoyée. Tirés en dernier pour ne pas décaler les valeurs de la voie fichier.
+  const sessionKey = prng.nextBytes(16);
+  const drsSalt = prng.nextBytes(16);
+  return { bootkey, pekSalt, pek, recordSalt, storedPek, sessionKey, drsSalt };
 }
 
 // Interrupteurs partagés : l'attribut lu et le chiffrement réversible valent pour les deux voies
@@ -111,9 +118,13 @@ export function ntdsContext(ctx) {
   const storedNt = legacy
     ? encryptPekLayerLegacy(f.pek, f.recordSalt, pekPayload)
     : encryptPekLayerModern(f.pek, f.recordSalt, pekPayload);
+  // Ce que la réplication met sur le fil : le contrôleur a retiré la couche du PEK, et
+  // re-chiffre la valeur (couche DES par RID comprise, quand elle existe) sous la clé de
+  // session. L'attaquant ne voit donc jamais le PEK par cette voie.
+  const wirePayload = encryptDrsAttribute(f.sessionKey, f.drsSalt, pekPayload);
   return {
     variant, legacy, password, user, rid, cipherName, cipherOp, attribute, attributeLabel,
-    reversible, nt, storedNt, ridLayer, attributePlain, f,
+    reversible, nt, storedNt, ridLayer, attributePlain, pekPayload, wirePayload, f,
   };
 }
 
@@ -127,6 +138,32 @@ function padTo16(bytes) {
 // --- Étapes communes, chacune prenant son nom de phase (les deux situations ne les ordonnent pas
 // de la même façon, cf. ntds-file.js et ntds-dcsync.js). -----------------------------------------
 
+// NTDS.dit est un annuaire, pas un fichier de condensats : c'est ce qui explique tout le
+// vocabulaire de ces deux situations (objet, attribut, tête de l'annuaire) et pourquoi la
+// réplication est une voie d'accès équivalente à la lecture du fichier (§15.4).
+export function ntdsStepDirectory(c, phase) {
+  return {
+    title: "NTDS.dit est un annuaire",
+    phase,
+    phrase:
+      "Ce n'est pas un fichier de condensats : c'est une base qui porte l'annuaire, des objets identifiés par un DN et leurs attributs.",
+    detail:
+      "Chaque compte est un objet comme un autre, repéré par son DN (Distinguished Name), et ses secrets ne sont que quelques attributs parmi des centaines : unicodePwd, ntPwdHistory, supplementalCredentials. L'objet racine du domaine, lui, porte l'attribut pekList. C'est pourquoi on parle ici d'attributs d'objets et non de décalages dans un fichier, et c'est aussi ce qui rend la [[ms_drsr|réplication]] équivalente à la lecture du fichier : elle demande les mêmes attributs des mêmes objets. LDAP lit ce même annuaire, mais ne rend jamais les attributs secrets.",
+    // La base sur sa propre ligne, puis ses objets en retrait et en petit : la structure se lit
+    // d'un coup d'œil, et les deux DN tiennent sans déborder (retour utilisateur, 11 décembre 2026).
+    formula:
+      "\\mathsf{NTDS.dit}\\\\" +
+      "{\\small\\begin{aligned}" +
+      "&\\rightarrow\\ \\text{objet DC=corp,DC=local} \\rightarrow \\mathsf{pekList}\\\\" +
+      "&\\rightarrow\\ \\text{objet CN=alice,CN=Users} \\rightarrow \\mathsf{unicodePwd},\\ \\dots" +
+      "\\end{aligned}}",
+    actors: ["ntds", "objdomaine", "objcompte"],
+    message: null,
+    envelopes: [],
+    keys: ["pek", "nt_alice"],
+  };
+}
+
 export function ntdsStepPekRandom(c, phase) {
   return {
     title: "Un PEK aléatoire",
@@ -136,7 +173,7 @@ export function ntdsStepPekRandom(c, phase) {
     detail:
       "Rien ici ne dépend d'un mot de passe : le PEK est aléatoire, et il est le même pour l'annuaire entier. C'est ce qui rend la base du domaine si précieuse, un seul secret à obtenir pour tous les comptes, du stagiaire au compte krbtgt, alors qu'une machine isolée n'expose que ses propres comptes locaux.",
     formula: "\\key{pek} \\xleftarrow{\\ \\text{aléatoire}\\ } \\text{création du domaine}",
-    actors: ["ntds"],
+    actors: ["objdomaine"],
     message: null,
     envelopes: [],
     keys: ["pek"],
@@ -184,16 +221,16 @@ export function ntdsStepPekSealed(c, phase) {
       ? "Le PEK part dans l'attribut pekList, chiffré en RC4 sous un condensat du bootkey et du sel répété mille fois."
       : "Le PEK part dans l'attribut pekList, chiffré en AES-128-CBC sous le bootkey, le sel servant d'IV.",
     detail:
-      "Même forme que la clé LSA, et non que celle de la SAM : le sel entre mille fois dans le condensat en version héritée, et il n'y a pas de somme de contrôle. Noter le sens de la relation, c'est le même partout dans cet endpoint : le bootkey SCELLE le PEK, il ne le produit pas. Le PEK vit dans le fichier, le bootkey dans la ruche SYSTEM : deux pièces, deux fichiers.",
+      "L'attribut s'appelle pekList parce qu'il contient une LISTE : quand le PEK est renouvelé, les anciens sont conservés pour que les attributs chiffrés avant le renouvellement restent lisibles. La forme du chiffrement, elle, est celle de la clé LSA et non celle de la SAM : le sel entre mille fois dans le condensat en version héritée, sans somme de contrôle. Et le sens de la relation est le même que partout dans cet endpoint : le bootkey SCELLE le PEK, il ne le produit pas.",
     formula: legacy
       ? "\\mathsf{pekList} \\ni \\operatorname{RC4}\\big(\\operatorname{MD5}(\\key{bootkey} \\cat \\mathsf{sel}^{\\times 1000}),\\ \\key{pek}\\big)"
       : "\\mathsf{pekList} \\ni \\operatorname{AES\\text{-}CBC}(\\key{bootkey},\\ \\mathrm{IV} = \\mathsf{sel},\\ \\key{pek})",
-    actors: ["system", "ntds"],
-    message: { from: "system", to: "ntds", label: "bootkey du DC" },
+    actors: ["system", "objdomaine"],
+    message: { from: "system", to: "objdomaine", label: "bootkey du DC" },
     envelopes: [
       {
         key: "pek",
-        label: "pekList (tête de l'annuaire)",
+        label: "pekList (objet du domaine)",
         opened: false,
         fn: legacy ? "RC4 (clé = MD5 ×1000)" : "AES-128-CBC",
         fields: ["sel", legacy ? "sel condensé 1000 fois" : "IV = sel", { key: "pek", label: "PEK" }],
@@ -219,16 +256,16 @@ export function ntdsStepPekUnderBootkey(c, phase) {
     phrase:
       "Deuxième niveau : le bootkey et le sel déchiffrent l'attribut pekList, qui rend le PEK du domaine.",
     detail:
-      "Compare la valeur obtenue à celle du premier calcul de cette situation : elles sont identiques, c'est la démonstration que le PEK est une donnée stockée et non un calcul à partir du bootkey. D'où le prérequis à deux pièces : une copie de NTDS.dit sans la ruche SYSTEM du DC est inexploitable, et inversement.",
+      "Compare la valeur obtenue à celle du premier calcul de cette situation : elles sont identiques, c'est la démonstration que le PEK est une donnée stockée et non un calcul à partir du bootkey. D'où le prérequis à deux pièces : une copie de NTDS.dit sans la ruche SYSTEM du DC est inexploitable, et inversement. Comme pekList en contient plusieurs, chaque attribut chiffré porte dans son en-tête l'index du PEK qui l'a chiffré : c'est lui qui dit lequel employer.",
     formula: legacy
       ? "\\key{pek} = \\operatorname{RC4}^{-1}\\big(\\operatorname{MD5}(\\key{bootkey} \\cat \\mathsf{sel}^{\\times 1000}),\\ \\mathsf{PEK}_{\\text{chiffré}}\\big)"
       : "\\key{pek} = \\operatorname{AES\\text{-}CBC}^{-1}(\\key{bootkey},\\ \\mathrm{IV} = \\mathsf{sel},\\ \\mathsf{PEK}_{\\text{chiffré}})",
-    actors: ["system", "ntds"],
-    message: { from: "system", to: "ntds", label: "bootkey du DC" },
+    actors: ["system", "objdomaine"],
+    message: { from: "system", to: "objdomaine", label: "bootkey du DC" },
     envelopes: [
       {
         key: "pek",
-        label: "pekList (tête de l'annuaire)",
+        label: "pekList (objet du domaine)",
         opened: true,
         fn: legacy ? "RC4 (clé = MD5 ×1000)" : "AES-128-CBC",
         fields: ["sel", legacy ? "sel condensé 1000 fois" : "IV = sel"],
@@ -295,12 +332,12 @@ export function ntdsStepTwoLayers(c, phase) {
     formula: legacy
       ? `\\mathsf{${c.attributeLabel}}_{\\text{chiffré}} = \\operatorname{RC4}\\big(\\operatorname{MD5}(\\key{pek} \\cat \\mathsf{sel}),\\ ${payload}\\big)`
       : `\\mathsf{${c.attributeLabel}}_{\\text{chiffré}} = \\operatorname{AES\\text{-}CBC}\\big(\\key{pek},\\ \\mathrm{IV} = \\mathsf{sel},\\ ${payload}\\big)`,
-    actors: ["ntds"],
+    actors: ["objcompte"],
     message: null,
     envelopes: [
       {
         key: "pek",
-        label: `${c.attributeLabel} (${c.user})`,
+        label: `${c.attributeLabel} (objet CN=${c.user})`,
         opened: false,
         fn: c.cipherName,
         fields: ridLayer
@@ -323,14 +360,20 @@ export function ntdsStepTwoLayers(c, phase) {
 }
 
 // `opts.level` : sur la voie fichier, cette étape est le troisième niveau de la chaîne et le dit.
-// Sur la voie réplication, il n'y a pas de niveau à compter, le contrôleur a déjà tout fait.
+// `opts.viaSession` : sur la voie réplication, ce qui arrive n'est PAS chiffré sous le PEK mais
+// sous la clé de session de la connexion, et c'est la seule chose que le client puisse ouvrir
+// (erreur corrigée le 11 décembre 2026 : l'étape rejouait la chaîne du fichier, que l'attaquant
+// n'a pas). La couche DES par RID, elle, est toujours là et reste à retirer.
 export function ntdsStepAttributeContent(c, phase, opts = {}) {
   const { attribute, reversible, legacy, cipherOp } = c;
   const level = opts.level === true;
+  const viaSession = opts.viaSession === true;
   return {
-    title: level ? "Le PEK ouvre l'attribut" : "Ce que l'attribut contient",
+    title: viaSession ? "La clé de session l'ouvre" : level ? "Le PEK ouvre l'attribut" : "Ce que l'attribut contient",
     phase,
-    phrase: level
+    phrase: viaSession
+      ? `Ce qui arrive n'est pas chiffré sous le PEK mais sous la clé de session : on la retire${c.ridLayer ? ", puis la couche DES par RID" : ""}.`
+      : level
       ? `Troisième niveau : le PEK déchiffre ${c.attributeLabel}${c.ridLayer ? ", puis la couche DES par RID tombe" : ""}. Le contenu est là.`
       : attribute === "unicodepwd"
         ? "Déchiffré, l'attribut rend le NT hash du compte : le même objet que dans la SAM d'un poste, utilisable de la même façon."
@@ -347,17 +390,21 @@ export function ntdsStepAttributeContent(c, phase, opts = {}) {
           : reversible
             ? "Le chiffrement réversible n'est presque jamais nécessaire, et son effet est exactement celui qu'on redoute : le mot de passe en clair finit dans l'annuaire, protégé par la seule clé du domaine. Une option de compte à chercher et à désactiver partout où elle traîne."
             : "Les clés Kerberos AES sont dérivées du mot de passe avec un sel (realm et nom de compte) et 4096 itérations. Les retrouver permet le Pass-the-Key : demander un TGT sans connaître le mot de passe, et sans jamais utiliser RC4.",
-    formula: c.ridLayer
+    formula: viaSession
+      ? c.ridLayer
+        ? "\\mathsf{clair} = \\operatorname{DES}^{-1}_{\\mathrm{RID}}\\Big(\\operatorname{RC4}^{-1}\\big(\\operatorname{MD5}(\\key{sk_drs} \\cat \\mathsf{sel}),\\ \\mathsf{payload}\\big)\\Big)"
+        : "\\mathsf{clair} = \\operatorname{RC4}^{-1}\\big(\\operatorname{MD5}(\\key{sk_drs} \\cat \\mathsf{sel}),\\ \\mathsf{payload}\\big)"
+      : c.ridLayer
       ? `\\mathsf{clair} = \\operatorname{DES}^{-1}_{\\mathrm{RID}}\\big(\\operatorname{${cipherOp}}^{-1}(\\key{pek},\\ \\mathsf{attribut})\\big)`
       : `\\mathsf{clair} = \\operatorname{${cipherOp}}^{-1}(\\key{pek},\\ \\mathsf{attribut})`,
-    actors: ["ntds"],
+    actors: ["objcompte"],
     message: null,
     envelopes: [
       {
-        key: "pek",
-        label: `${c.attributeLabel} (${c.user})`,
+        key: viaSession ? "sk_drs" : "pek",
+        label: viaSession ? `${c.attributeLabel} reçu (objet CN=${c.user})` : `${c.attributeLabel} (objet CN=${c.user})`,
         opened: true,
-        fn: c.cipherName,
+        fn: viaSession ? "RC4 (clé de session)" : c.cipherName,
         fields:
           attribute === "supplemental"
             ? reversible
@@ -366,21 +413,46 @@ export function ntdsStepAttributeContent(c, phase, opts = {}) {
             : [{ key: "nt_alice", label: attribute === "history" ? "anciens NT hash" : "NT hash" }],
       },
     ],
-    keys: attribute === "supplemental" ? ["pek", "aes256_alice"] : ["pek", "nt_alice"],
+    keys: viaSession
+      ? attribute === "supplemental"
+        ? ["sk_drs", "aes256_alice"]
+        : ["sk_drs", "nt_alice"]
+      : attribute === "supplemental"
+        ? ["pek", "aes256_alice"]
+        : ["pek", "nt_alice"],
     compute: () => {
-      // On refait exactement le chemin inverse de celui qui a servi à ranger l'attribut : couche
-      // PEK, puis couche DES par RID seulement s'il s'agit d'un condensat de 16 octets.
-      const underPek = legacy
-        ? decryptPekLayerLegacy(c.f.pek, c.f.recordSalt, c.storedNt)
-        : decryptPekLayerModern(c.f.pek, c.f.recordSalt, c.storedNt);
-      const recovered = c.ridLayer ? removeRidDesLayer(c.rid, underPek) : underPek;
-      const fields = [
-        {
-          label: level ? "Niveau 3 : valeur déchiffrée" : "Valeur déchiffrée",
-          bytes: recovered,
+      // Voie réplication : on n'a que la clé de session, et c'est tout ce qu'il faut. Voie
+      // fichier : on refait le chemin inverse du rangement, couche PEK puis DES par RID.
+      const fields = [];
+      let underLayer;
+      if (viaSession) {
+        const opened = decryptDrsAttribute(c.f.sessionKey, c.f.drsSalt, c.wirePayload);
+        underLayer = opened.value;
+        fields.push({
+          label: "K_session, clé de session de la réplication",
+          bytes: c.f.sessionKey,
+          keyId: "sk_drs",
+          note: "Négociée à l'ouverture de la connexion RPC, par Kerberos ou par NTLM : elle ne vit qu'en mémoire des deux côtés et meurt avec la connexion.",
+        });
+        fields.push({
+          label: "Valeur reçue, ouverte avec la clé de session",
+          bytes: underLayer,
           keyId: c.ridLayer ? "nt_alice" : "aes256_alice",
-        },
-      ];
+          note: opened.checksumValid
+            ? `Somme de contrôle CRC32 valide.${c.ridLayer ? " Il reste la couche DES par RID à retirer." : ""} ${CRC32_NOTE}`
+            : "Somme de contrôle invalide : la valeur n'est pas arrivée intacte.",
+        });
+      } else {
+        underLayer = legacy
+          ? decryptPekLayerLegacy(c.f.pek, c.f.recordSalt, c.storedNt)
+          : decryptPekLayerModern(c.f.pek, c.f.recordSalt, c.storedNt);
+      }
+      const recovered = c.ridLayer ? removeRidDesLayer(c.rid, underLayer) : underLayer;
+      fields.push({
+        label: viaSession ? "Clair, après retrait du DES par RID" : level ? "Niveau 3 : valeur déchiffrée" : "Valeur déchiffrée",
+        bytes: recovered,
+        keyId: c.ridLayer ? "nt_alice" : "aes256_alice",
+      });
       if (attribute === "unicodepwd") {
         fields.push({
           label: "NT hash recalculé depuis le mot de passe saisi",
@@ -410,10 +482,10 @@ export function ntdsStepReversible(c, phase) {
       "\\operatorname{" +
       (legacy ? "RC4" : "AES\\text{-}CBC") +
       "}(\\key{pek},\\ \\text{mot de passe en clair}) \\in \\mathsf{supplementalCredentials}",
-    actors: ["ntds"],
+    actors: ["objcompte"],
     message: null,
     envelopes: [
-      { key: "pek", label: "supplementalCredentials", opened: true, fn: c.cipherName, fields: ["mot de passe en clair"] },
+      { key: "pek", label: "supplementalCredentials (objet du compte)", opened: true, fn: c.cipherName, fields: ["mot de passe en clair"] },
     ],
     keys: ["pek"],
     compute: () => [
@@ -427,9 +499,9 @@ export function ntdsStepKrbtgt(phase) {
     title: "Le compte krbtgt change tout",
     phase,
     phrase:
-      "Parmi tous les comptes de cette base, un seul permet de forger des tickets pour le domaine entier : krbtgt.",
+      "Un autre objet du même annuaire, CN=krbtgt, permet à lui seul de forger des tickets pour le domaine entier.",
     detail:
-      "Sa clé n'est qu'un attribut comme les autres dans ce fichier, protégé par le même PEK. Une fois obtenue, elle signe n'importe quel ticket, pour n'importe quel utilisateur, sans contact avec le contrôleur, c'est le Golden Ticket de l'endpoint Authentification, et la raison pour laquelle on change ce mot de passe deux fois après un incident.",
+      "Sa clé n'est qu'un attribut unicodePwd comme celui d'alice, sur un objet comme un autre, protégé par le même PEK. Une fois obtenue, elle signe n'importe quel ticket, pour n'importe quel utilisateur, sans contact avec le contrôleur, c'est le Golden Ticket de l'endpoint Authentification, et la raison pour laquelle on change ce mot de passe deux fois après un incident.",
     formula: null,
     actors: ["ntds"],
     message: null,

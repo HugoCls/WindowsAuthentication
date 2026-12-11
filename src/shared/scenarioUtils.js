@@ -14,3 +14,14 @@ export function groupedScenariosIn(endpoint, mode) {
     .map((group) => ({ ...group, scenarios: list.filter((s) => s.group === group.id) }))
     .filter((group) => group.scenarios.length > 0);
 }
+
+// Retrouve une situation par son seul identifiant, sans connaître son mode : les identifiants
+// sont uniques dans tout un endpoint, ce que vérifie tests/scenarios.test.mjs. Sert à restaurer
+// la vue depuis l'adresse de la page (§15.0), où il serait inutile de répéter le mode.
+export function findScenarioAnywhereIn(endpoint, id) {
+  for (const [mode, list] of Object.entries(endpoint.scenarios || {})) {
+    const found = (list || []).find((s) => s.id === id);
+    if (found) return { mode, scenario: found };
+  }
+  return null;
+}
