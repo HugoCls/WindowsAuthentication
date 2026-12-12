@@ -14,7 +14,6 @@
 export const SECRETS_PROTECTIONS = {
   mode: "protections",
   title: "Protections",
-  intro: "Chaque fiche dit ce qu'elle ferme, ce qu'elle ne ferme pas, et ce qu'elle coûte.",
 
   // --- La matrice de couverture ---------------------------------------------------------
   //
@@ -22,7 +21,6 @@ export const SECRETS_PROTECTIONS = {
   // une seule ligne. Une cellule absente vaut « ne ferme pas » ; une cellule déclarée porte
   // toujours sa justification, sinon elle ne serait qu'une opinion (§12).
   matrix: {
-    lead: "Ce que chaque protection couvre, magasin par magasin.",
     columns: [
       { id: "lsass", label: "Mémoire de LSASS" },
       { id: "sam", label: "SAM" },
@@ -47,7 +45,7 @@ export const SECRETS_PROTECTIONS = {
       {
         card: "asr-lsass",
         cells: {
-          lsass: { level: "partial", note: "Blocage au moment de l'ouverture du handle : efficace contre les outils connus, contournable par principe." },
+          lsass: { level: "partial", note: "Blocage au moment de l'ouverture du handle : efficace contre mimikatz, procdump ou comsvcs.dll tels quels, contournable par principe." },
         },
       },
       {
@@ -91,12 +89,6 @@ export const SECRETS_PROTECTIONS = {
           cache: { level: "full", note: "Plus aucun vérificateur conservé : il n'y a littéralement plus rien à emporter." },
         },
       },
-      {
-        card: "dpapi-backup",
-        cells: {
-          dpapi: { level: "open", note: "Ce n'est pas une protection : cette clé ouvre la master key de n'importe quel utilisateur du domaine." },
-        },
-      },
     ],
     readings: [
       "Les deux protections les plus connues, RunAsPPL et Credential Guard, ne couvrent qu'une seule colonne : la mémoire.",
@@ -120,8 +112,8 @@ export const SECRETS_PROTECTIONS = {
           emoji: "🛡️",
           what: "LSASS devient un processus protégé : les demandes de lecture de sa mémoire sont refusées aux processus qui ne le sont pas.",
           closes: [
-            { label: "Lecture de la mémoire de LSASS par un outil ordinaire", keyId: "nt_alice" },
-            { label: "Dump du processus, même avec le droit de débogage" },
+            { label: "Lecture de la mémoire de LSASS par un [[hackndo_lsass|outil de dump]] : mimikatz, procdump", keyId: "nt_alice" },
+            { label: "Dump du processus (comsvcs.dll, gestionnaire des tâches), même avec le droit de débogage" },
           ],
           leaves: [
             { label: "Ruches SAM, SECURITY et SYSTEM sur le disque", keyId: "lsa_key" },
@@ -163,7 +155,7 @@ export const SECRETS_PROTECTIONS = {
           emoji: "🚫",
           what: "Une règle de réduction de surface d'attaque de Defender qui bloque l'ouverture d'un handle sur le processus LSASS.",
           closes: [
-            { label: "Les outils de dump connus, au moment où ils demandent le handle" },
+            { label: "mimikatz, procdump et comsvcs.dll, au moment où ils demandent le handle" },
           ],
           leaves: [
             { label: "Rien structurellement : les secrets restent exactement là où ils étaient", keyId: "nt_alice" },
@@ -312,32 +304,6 @@ export const SECRETS_PROTECTIONS = {
           where: "Nombre d'ouvertures de session à conserver en cache, ramené à zéro par stratégie.",
           see: [
             { endpoint: "secrets", scenario: "secrets-lsa-cache", label: "Cache de domaine" },
-          ],
-        },
-      ],
-    },
-    {
-      id: "fauxamis",
-      emoji: "⚠️",
-      accent: "#9B3B3B",
-      label: "Faux amis",
-      hint: "ce qu'on croit protégé et qui ne l'est pas contre ceci",
-      cards: [
-        {
-          id: "dpapi-backup",
-          name: "Sauvegarde DPAPI du domaine",
-          emoji: "🔓",
-          what: "Chaque master key d'utilisateur est aussi chiffrée pour la clé publique du contrôleur de domaine, afin qu'un administrateur puisse récupérer les données d'un utilisateur qui a oublié son mot de passe.",
-          closes: [],
-          leaves: [
-            { label: "Toutes les données protégées de n'importe quel utilisateur du domaine", keyId: "dpapi_mk" },
-            { label: "Sans aucun accès à la machine de l'utilisateur, ni à son mot de passe", keyId: "dpapi_backup" },
-          ],
-          cost: "Ce n'est pas un réglage à désactiver : c'est une fonctionnalité de récupération, et l'alternative est de perdre définitivement les données en cas de réinitialisation de mot de passe.",
-          where: "Secrets LSA des contrôleurs de domaine, entrées de clé de sauvegarde.",
-          note: "La fiche figure dans cette liste parce que celui qui cherche « comment je protège DPAPI » doit tomber sur cette information : la porte la plus discrète est côté contrôleur de domaine, et aucune des protections de cette page ne la ferme.",
-          see: [
-            { endpoint: "secrets", scenario: "secrets-dpapi-masterkey", label: "Protection d'une donnée" },
           ],
         },
       ],

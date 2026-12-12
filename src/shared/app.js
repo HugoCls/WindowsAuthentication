@@ -13,7 +13,7 @@ import { renderStoreMap } from "./engine/storemap.js";
 import { renderCards } from "./engine/cards.js";
 import { renderTree } from "./engine/tree.js";
 import { renderCalcPanel } from "./engine/livecalc.js";
-import { attachTooltip, closeAllTooltips } from "./engine/tooltip.js";
+import { attachTooltip, closeAllTooltips, COARSE_POINTER } from "./engine/tooltip.js";
 import { resolveLinks } from "./model/docs.js";
 import { renderLatex } from "./model/latex.js";
 import { applyThemeAttr, effectiveTheme, toggleManualTheme } from "./theme.js";
@@ -59,7 +59,11 @@ let zoom = 1;
 // (variante, interrupteur, thème…) comme le reste de la vue (§5.13) ; remise à null uniquement
 // au changement de situation (setScenario), où l'ensemble des clés change de sens.
 let pinnedKeyId = null;
-const ZOOM_MIN = 0.5;
+// 0,3 et non 0,5 depuis la passe mobile du 12 décembre 2026 : sur un téléphone, la timeline la
+// plus large du projet (1180 px, la réplication NTDS avec ses cinq acteurs) doit pouvoir tenir
+// dans 390 px, sinon on ne voit jamais la structure d'ensemble et un acteur reste hors cadre.
+// La valeur ne change rien sur bureau, où personne n'atteint cette borne.
+const ZOOM_MIN = 0.3;
 const ZOOM_MAX = 2.2;
 
 function ctx() {
@@ -297,7 +301,10 @@ function buildAppSkeleton() {
 
   zoomIn.addEventListener("click", () => setZoom(zoom + 0.15, null));
   zoomOut.addEventListener("click", () => setZoom(zoom - 0.15, null));
-  zoomReset.addEventListener("click", () => setZoom(1, null));
+  zoomReset.addEventListener("click", () => {
+    const natural = Number(document.getElementById("scene-canvas").dataset.naturalWidth || 0);
+    setZoom(defaultZoom(natural), null);
+  });
   sceneViewport.addEventListener(
     "wheel",
     (e) => {
@@ -332,6 +339,21 @@ function syncHeaderTransform() {
 // qui applique le même changement d'attributs sur son propre <svg> (§5.11), un transform scale()
 // combiné à une largeur de conteneur explicite avait produit un double-échelonnement incorrect
 // dès que le SVG, plus étroit que son conteneur, se recentrait via `margin: 0 auto` (§5.10).
+// Écran étroit : le schéma s'ouvre ajusté à la largeur plutôt qu'à 100 %, pour qu'on voie d'abord
+// qui parle à qui avant d'aller lire un détail au zoom (passe mobile du 12 décembre 2026). Sur
+// bureau, la fonction rend exactement 1 : la vue n'y change pas.
+// 860 px : la même borne que la mise en page empilée (layout.css). En dessous, la scène occupe
+// toute la largeur disponible et la page défile d'un bloc, donc c'est là qu'un schéma trop large
+// mérite de s'ouvrir ajusté plutôt qu'à 100 %.
+const NARROW_SCREEN = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(max-width: 860px)") : { matches: false };
+
+function defaultZoom(naturalWidth) {
+  const viewport = document.getElementById("scene-viewport");
+  if (!NARROW_SCREEN.matches || !naturalWidth || !viewport || !viewport.clientWidth) return 1;
+  const fit = (viewport.clientWidth - 6) / naturalWidth;
+  return Math.max(ZOOM_MIN, Math.min(1, Math.round(fit * 1000) / 1000));
+}
+
 function setZoom(next, cursor) {
   const clamped = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, next));
   const viewport = document.getElementById("scene-viewport");
@@ -564,14 +586,15 @@ function renderTopbar() {
     const titleBlock = el("div", { class: "topbar-title" });
     titleBlock.appendChild(el("h1", {}, [meta ? meta.title : EP.map.title]));
     // La scène ne porte aucun texte d'explication (§17) : c'est la barre du haut qui dit quoi
-    // faire, une fois, en une ligne. Les fiches, elles, ont déjà leur propre intro en tête de
-    // page (§19), donc la barre se contente du sous-titre de la documentation.
+    // faire, une fois, en une ligne. Les fiches, elles, se passent de consigne (leur légende
+    // dessinée tient ce rôle depuis le 11 décembre 2026, §19.1), donc la barre se contente du
+    // sous-titre de la documentation.
     const line =
       state.view === "cards"
         ? meta
           ? meta.subtitle
           : ""
-        : (EP.map && EP.map.intro) || (meta ? meta.subtitle : "");
+        : (EP.map && (COARSE_POINTER.matches ? EP.map.introTouch || EP.map.intro : EP.map.intro)) || (meta ? meta.subtitle : "");
     if (line) titleBlock.appendChild(el("p", {}, [line]));
     row.appendChild(titleBlock);
     topbar.appendChild(row);
@@ -787,7 +810,7 @@ function renderTimelineAndReset(preserveView = false) {
   canvas.dataset.naturalWidth = width;
   canvas.dataset.naturalHeight = height;
 
-  zoom = preserveView ? prevZoom : 1;
+  zoom = preserveView ? prevZoom : defaultZoom(width);
   if (zoom !== 1) {
     const canvasSvg = canvas.querySelector("svg.scene");
     const headerSvg = headerInner.querySelector("svg.scene-header-svg");

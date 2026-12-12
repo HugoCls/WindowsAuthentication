@@ -342,13 +342,198 @@
   }
 }
 
+/* Sous 860 px, la scène et le panneau s'empilent. Attention : `.scene-pane` n'a aucune hauteur
+   intrinsèque (son en-tête d'acteurs et sa zone de défilement sont tous deux en
+   `position: absolute`, §5.11), donc une ligne de grille `auto` la réduisait à 13 px et toute la
+   timeline disparaissait derrière le panneau (mesuré le 12 décembre 2026 à 800 × 700 comme à
+   844 × 390, c'est-à-dire aussi bien sur une tablette en portrait que sur un téléphone couché).
+   D'où une hauteur explicite pour la scène, et une page qui défile d'un bloc plutôt que trois
+   cadres à défilement interne qui se partagent une hauteur d'écran déjà courte. */
 @media (max-width: 860px) {
+  #app {
+    height: auto;
+    min-height: 100vh;
+  }
+
   .main {
     grid-template-columns: 1fr;
+    overflow: visible;
   }
+
+  .scene-pane {
+    height: 56vh;
+    min-height: 260px;
+  }
+
   .right-panel {
     border-left: none;
     border-top: 3px solid var(--panel-accent, var(--line));
-    max-height: 45vh;
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+
+/* --- Vue mobile (demande du 12 décembre 2026) --------------------------------------------
+   « Parcours chaque onglet avec une vue mobile, pas forcément identique à celle sur PC mais
+   propice à l'apprentissage. » Tout ce qui suit est sous média query : la vue bureau ne change
+   pas d'un pixel. Deux défauts mesurés à 390 × 844 avant correction :
+
+   1. **le schéma n'existait pas à l'écran.** Sous 860 px, `.main` passe en une colonne (§5.8) et
+      ses deux enfants deviennent deux lignes implicites de hauteur `auto`. Or `.scene-pane` n'a
+      aucune hauteur intrinsèque : son en-tête d'acteurs et sa zone de défilement sont tous les
+      deux en `position: absolute` (§5.11). Sa ligne retombait donc à 0 px et toute la timeline
+      disparaissait sous le panneau de droite, qui occupait seul l'espace.
+   2. **la barre du haut mangeait 398 px sur 844**, soit la moitié de la page avant le premier
+      contenu.
+
+   Le parti pris mobile : la page défile d'un bloc au lieu d'empiler trois cadres à défilement
+   interne. La barre du haut s'écarte en haut, la scène garde une fenêtre haute et fixe où elle
+   se déplace et se zoome comme sur bureau, et le texte de l'étape s'étale en dessous sans cadre
+   à défilement propre. C'est le geste attendu sur un téléphone, et chaque partie y gagne de la
+   place au lieu de se partager 844 px. */
+@media (max-width: 700px) {
+  #app {
+    min-width: 0;
+  }
+
+  /* La fenêtre de la scène : assez haute pour voir plusieurs étapes d'un coup, assez courte pour
+     que l'explication reste à un petit coup de pouce. */
+  .scene-pane {
+    height: 62vh;
+    min-height: 320px;
+  }
+
+  /* L'arbre de dérivation des clés est un SVG dessiné à sa largeur naturelle (486 px mesurés) :
+     il poussait toute la page à 498 px de large, donc la page entière défilait horizontalement.
+     Il défile maintenant dans sa section, comme le tableau des protections et les formules :
+     réduire l'arbre à la largeur de l'écran aurait ramené ses libellés sous 10 px (§5.3). */
+  .panel-section {
+    padding: var(--space-3);
+    overflow-x: auto;
+  }
+
+  /* Une formule ne se coupe pas en deux : elle défile dans son propre cadre (comme le tableau
+     des protections, §19.1) plutôt que de déborder la page. */
+  .step-formula {
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  /* Barre du haut : mêmes champs, mêmes icônes, moins de marges. */
+  .topbar {
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .topbar-row {
+    gap: var(--space-2);
+  }
+
+  .topbar-nav {
+    gap: var(--space-2);
+    padding-right: var(--space-2);
+    margin-right: 0;
+  }
+
+  /* Chaque groupe occupe sa propre ligne : à cette largeur, rien ne tient côte à côte, et un
+     retour à la ligne au milieu d'un groupe se lit plus mal qu'une ligne par groupe. */
+  .topbar-right {
+    margin-left: 0;
+    width: 100%;
+    gap: var(--space-2);
+  }
+
+  .topbar-group {
+    width: 100%;
+    gap: 4px;
+  }
+
+  /* Les deux légendes de section (« Scénario », « Interrupteurs ») valent 42 px de hauteur sur
+     un écran qui en compte 844, pour deux mots que les champs eux-mêmes redisent : chaque champ
+     garde son icône et sa légende (Mode, Situation, Variante), chaque interrupteur son titre.
+     Elles reviennent dès 701 px de large. Les légendes des boutons ronds (Accueil, Thème, Carte),
+     qui portent la même classe mais vivent dans la navigation, restent affichées. */
+  .topbar-group > .topbar-group-label {
+    display: none;
+  }
+
+  /* Un champ occupe toute la ligne et ses enfants ont le droit de rétrécir : sans `min-width: 0`
+     ni retour à la ligne, le groupe de boutons « Variante » (quatre options) imposait sa largeur
+     naturelle de 474 px à toute la page, qui défilait alors horizontalement (mesuré à 498 px pour
+     un écran de 390). */
+  .topbar-field {
+    width: 100%;
+    box-sizing: border-box;
+    flex-wrap: wrap;
+    min-width: 0;
+    padding: 3px var(--space-2);
+    gap: 6px;
+  }
+
+  .topbar-field-body,
+  .topbar-field-labelline {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .topbar-group-fields {
+    width: 100%;
+    min-width: 0;
+  }
+
+  /* Les options d'un groupe de boutons passent à la ligne plutôt que de pousser la page. */
+  .segmented {
+    flex-wrap: wrap;
+  }
+
+  .topbar-field-icon {
+    width: 22px;
+    height: 22px;
+  }
+
+  .topbar-field-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  /* Les interrupteurs défilent sur une seule ligne, au doigt. Ils n'ouvrent aucun menu, donc le
+     cadre de défilement ne peut rien rogner : le champ Situation, lui, garde le retour à la ligne
+     normal, parce qu'un conteneur à `overflow` couperait son menu déroulant (§5.18). */
+  .toggles {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: var(--space-2);
+    padding-block-end: 2px;
+    /* `overflow-x: auto` ne suffit pas à empêcher la rangée d'imposer sa largeur naturelle à la
+       page : mesurée au protocole DevTools, sa taille min-content restait la somme des quatre
+       interrupteurs (474 px), et toute la page défilait horizontalement. Le couple
+       `width: 0` + `min-width: 100%` fixe la largeur sur celle du parent sans jamais consulter le
+       contenu, ce que ni `min-width: 0` ni un conteneur en bloc n'obtenaient. */
+    width: 0;
+    min-width: 100%;
+  }
+
+  .toggles::-webkit-scrollbar {
+    display: none;
+  }
+
+  .toggle {
+    flex: 0 0 auto;
+  }
+
+  /* Les boutons de zoom sont posés par le JS au niveau des cartes d'acteur (§5.14) : à cette
+     largeur, ils recouvraient deux acteurs sur trois. Ils passent en bas à droite de la scène,
+     où il n'y a jamais rien à lire. `!important` parce que `top` est écrit en style en ligne par
+     le moteur, et que le réglage bureau, lui, doit rester intact. */
+  .zoom-controls {
+    top: auto !important;
+    bottom: var(--space-2);
+    right: var(--space-2);
+    transform: none;
+    font-size: var(--size-note);
+  }
+
+  .bottombar {
+    padding: var(--space-2) var(--space-3);
   }
 }

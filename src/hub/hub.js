@@ -11,7 +11,11 @@ import { ENDPOINT_REGISTRY } from "../shared/endpoints.js";
 import { svgEl, SVG_NS } from "../shared/engine/svg.js";
 import { orbitIcon } from "../shared/engine/icons.js";
 
-const VIEW_W = 1000;
+// Largeur du repère. 1000 sur un écran ordinaire ; 520 sur un téléphone en portrait (passe
+// mobile du 12 décembre 2026), ce qui double la taille rendue des planètes : à 1000 unités pour
+// 390 px d'écran, une planète faisait 30 px de large et ses anneaux sortaient du cadre. La valeur
+// est recalculée à chaque rendu, comme la hauteur.
+let viewW = 1000;
 // Hauteur du repère, recalculée à chaque rendu d'après le format réel de la fenêtre : le viewBox
 // épouse ainsi l'écran, et le ciel le remplit sans bande vide ni rognage (§16, plein écran).
 let viewH = 560;
@@ -40,10 +44,23 @@ function hubRandom(seed) {
 
 // Format de la fenêtre → hauteur du repère. Bornée : sur un écran très large comme très étroit,
 // la mise en page des planètes reste lisible.
+// Téléphone en portrait : le repère rétrécit (donc les planètes grossissent) et elles se rangent
+// en colonne plutôt qu'en ligne, parce qu'une ligne de planètes sur un écran étroit les réduit à
+// des billes avec du vide au-dessus et en dessous.
+function isPortraitPhone() {
+  const w = window.innerWidth || 1280;
+  const h = window.innerHeight || 720;
+  return w <= 700 && h > w;
+}
+
+function computeViewW() {
+  return isPortraitPhone() ? 520 : 1000;
+}
+
 function computeViewH() {
   const w = window.innerWidth || 1280;
   const h = window.innerHeight || 720;
-  return Math.round(Math.max(420, Math.min(1500, (VIEW_W * h) / w)));
+  return Math.round(Math.max(420, Math.min(1500, (viewW * h) / w)));
 }
 
 function elh(tag, attrs = {}, children = []) {
@@ -232,9 +249,19 @@ function buildSkyDefs() {
 // survol descend jusqu'à ~210 unités sous le centre : la hauteur est choisie pour qu'il tienne.
 function planetPositions(count) {
   const out = [];
+  // En colonne sur un téléphone en portrait : une planète par étage, le bloc de présentation de
+  // la première ayant la place de s'ouvrir au-dessus de la suivante.
+  if (isPortraitPhone()) {
+    const top = 260;
+    const span = Math.max(300, (viewH - top - 180) / Math.max(1, count - 1));
+    for (let i = 0; i < count; i++) {
+      out.push({ x: viewW / 2 + (i % 2 === 0 ? -12 : 12), y: Math.round(top + i * span) });
+    }
+    return out;
+  }
   const mid = viewH / 2 - 40;
   for (let i = 0; i < count; i++) {
-    const x = (VIEW_W * (i + 1)) / (count + 1);
+    const x = (viewW * (i + 1)) / (count + 1);
     const y = Math.max(190, Math.min(viewH - 230, mid + (i % 2 === 0 ? 26 : -38)));
     out.push({ x, y });
   }
@@ -284,7 +311,7 @@ function buildStars(svg, positions) {
   const stars = [];
   const g = svgEl("g", { class: "starfield" });
   for (let i = 0; i < STAR_COUNT; i++) {
-    const x = rnd() * VIEW_W;
+    const x = rnd() * viewW;
     const y = rnd() * viewH;
     if (positions.some((p) => Math.hypot(p.x - x, p.y - y) < KEEP_CLEAR)) continue;
 
@@ -348,7 +375,7 @@ function buildShootingStars(svg) {
   const g = svgEl("g", { class: "shooting-stars" });
 
   for (let i = 0; i < SHOOTING_STARS; i++) {
-    const x = 60 + rnd() * (VIEW_W - 320);
+    const x = 60 + rnd() * (viewW - 320);
     const y = 20 + rnd() * (viewH * 0.55);
     const angle = 16 + rnd() * 22; // vers le bas à droite, comme une pluie de météores
     const len = 90 + rnd() * 70;
@@ -366,7 +393,7 @@ function buildShootingStars(svg) {
   }
 
   // Traversées complètes : départ hors champ, arrivée hors champ, sur toute la diagonale.
-  const diagonal = Math.hypot(VIEW_W, viewH);
+  const diagonal = Math.hypot(viewW, viewH);
   for (let i = 0; i < CROSSING_STARS; i++) {
     // La traversée part toujours hors champ et file vers le bas : vers la droite, ou vers la
     // gauche en inversant l'angle (le déplacement se fait selon l'axe local x, donc l'angle
@@ -374,7 +401,7 @@ function buildShootingStars(svg) {
     const rightToLeft = rnd() > 0.55;
     const slope = 10 + rnd() * 26;
     const angle = rightToLeft ? 180 - slope : slope;
-    const startX = rightToLeft ? VIEW_W + 120 : -120;
+    const startX = rightToLeft ? viewW + 120 : -120;
     const startY = 30 + rnd() * (viewH * 0.7);
     const star = svgEl("g", {
       class: "crossing-star",
@@ -721,6 +748,7 @@ function buildPlanetInfo(endpoint) {
 
 // --- Page ------------------------------------------------------------------------------------
 function buildHub() {
+  viewW = computeViewW();
   viewH = computeViewH();
   const root = document.getElementById("app");
   root.innerHTML = "";
@@ -728,7 +756,7 @@ function buildHub() {
 
   const sky = document.createElementNS(SVG_NS, "svg");
   sky.setAttribute("class", "sky");
-  sky.setAttribute("viewBox", `0 0 ${VIEW_W} ${viewH}`);
+  sky.setAttribute("viewBox", `0 0 ${viewW} ${viewH}`);
   // « slice » plutôt que « meet » : le ciel couvre tout l'écran, quitte à rogner les bords, au
   // lieu de laisser des bandes vides autour (§16, plein écran sans bordure).
   sky.setAttribute("preserveAspectRatio", "xMidYMid slice");

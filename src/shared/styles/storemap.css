@@ -742,3 +742,34 @@
     transform: none;
   }
 }
+
+/* --- Vue mobile (demande du 12 décembre 2026) --------------------------------------------
+   La carte passait déjà en liste centrée sous 1080 px (§17.4). Il restait deux choses propres au
+   téléphone : le panneau, calé sur une largeur de 420 px et centré par une marge négative, sortait
+   de l'écran par la gauche ; et la réserve de 420 px sous la liste, prévue pour qu'un panneau
+   ouvert ait toujours la place de s'afficher, devenait un grand vide en bas d'une page qui défile
+   déjà d'un bloc. */
+@media (max-width: 700px) {
+  .smap-field {
+    padding-block-end: 320px;
+  }
+
+  /* Le panneau est positionné par rapport à l'objet, qui ne fait que 220 px de large : caler ses
+     bords sur ceux de l'objet donnait un panneau de 196 px où les chemins de fichiers se
+     coupaient. Il prend donc la largeur de l'écran, centré sur l'objet, par une marge négative
+     plutôt que par un `transform` (déjà employé par la transition d'ouverture). */
+  .smap-item .smap-panel,
+  .smap-item.smap-overlay .smap-panel {
+    left: 50%;
+    right: auto;
+    width: calc(100vw - 2 * var(--space-3));
+    max-width: none;
+    margin-left: calc(-50vw + var(--space-3));
+    max-height: min(70vh, 620px);
+  }
+
+  /* Un chemin de registre ou de fichier n'a pas d'espace où se couper. */
+  .smap-panel {
+    overflow-wrap: anywhere;
+  }
+}

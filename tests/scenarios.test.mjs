@@ -320,9 +320,9 @@ for (const endpoint of ENDPOINTS) {
   ok(typeof prot.mode === "string" && prot.mode.length > 0, `${pl} : mode déclaré`);
   ok(!Object.prototype.hasOwnProperty.call(endpoint.scenarios, prot.mode), `${pl} : ce mode n'a aucune situation, c'est voulu`);
   ok(Boolean((endpoint.modeAccent || {})[prot.mode]), `${pl} : couleur de repère déclarée pour ce mode`);
-  for (const field of ["title", "intro"]) {
-    ok(typeof prot[field] === "string" && prot[field].trim().length > 0, `${pl} : '${field}' non vide`);
-  }
+  ok(typeof prot.title === "string" && prot.title.trim().length > 0, `${pl} : 'title' non vide`);
+  // Pas d'`intro` exigée : la phrase qui décrivait la page a été retirée le 11 décembre 2026
+  // (§19.1), la légende dessinée des niveaux la remplace. Le champ reste accepté par le moteur.
 
   const cardsById = new Map();
   ok(Array.isArray(prot.groups) && prot.groups.length > 0, `${pl} : au moins un groupe`);
@@ -352,12 +352,10 @@ for (const endpoint of ENDPOINTS) {
       }
       ok(isEmoji(card.emoji), `${cl} : pictogramme Unicode court ('${card.emoji}')`);
       // Le parti pris du mode : une fiche qui ne dit pas ce qu'elle laisse ouvert ne sert à rien.
-      // Seul un faux ami peut n'avoir aucune ligne « ferme », et il doit alors le dire.
+      // Les deux listes sont donc exigées depuis le retrait du groupe « Faux amis » (11 décembre
+      // 2026), seul cas qui pouvait n'avoir aucune ligne « ferme ».
       ok(Array.isArray(card.leaves) && card.leaves.length > 0, `${cl} : dit ce qu'elle ne ferme pas`);
-      ok(
-        (Array.isArray(card.closes) && card.closes.length > 0) || typeof card.note === "string",
-        `${cl} : dit ce qu'elle ferme, ou explique en note pourquoi elle ne ferme rien`
-      );
+      ok(Array.isArray(card.closes) && card.closes.length > 0, `${cl} : dit ce qu'elle ferme`);
       for (const line of [...(card.closes || []), ...(card.leaves || [])]) {
         ok(typeof line.label === "string" && line.label.trim().length > 0, `${cl} : chaque ligne a un libellé`);
         if (line.keyId) {

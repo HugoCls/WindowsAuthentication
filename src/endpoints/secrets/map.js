@@ -18,6 +18,9 @@
 export const SECRETS_MAP = {
   title: "Où dorment les secrets",
   intro: "Survole un magasin pour voir ce qu'il garde, clique pour ouvrir son schéma.",
+  // Sur un écran tactile, il n'y a pas de survol : le premier appui montre ce que garde le
+  // magasin, le second ouvre son schéma (§17.4, passe mobile du 12 décembre 2026).
+  introTouch: "Touche un magasin pour voir ce qu'il garde, touche-le encore pour ouvrir son schéma.",
 
   // Les routes entre magasins (§17) : ce qui circule réellement de l'un à l'autre, dessiné comme
   // les lignes d'une carte spatiale. Chacune dit une dépendance vraie, pas un trait décoratif,

@@ -42,6 +42,18 @@ export function lockIcon(color, size = 24, open = false) {
   return g;
 }
 
+// Information : un disque plein dans lequel un « i » est évidé (point + barre en couleur de
+// fond), même procédé que le trou de serrure du cadenas ci-dessus. Sert aux notes du mode
+// « Protections » (§19.1), là où une icône de paramètre ne conviendrait pas.
+export function infoIcon(color, size = 24) {
+  const s = size / 24;
+  const g = svgEl("g", { class: "icon icon-info", transform: `scale(${s})` });
+  g.appendChild(svgEl("circle", { cx: 12, cy: 12, r: 10, fill: color }));
+  g.appendChild(svgEl("circle", { cx: 12, cy: 7.6, r: 1.5, fill: "var(--bg)" }));
+  g.appendChild(svgEl("rect", { x: 10.8, y: 10.4, width: 2.4, height: 7.2, rx: 1.1, fill: "var(--bg)" }));
+  return g;
+}
+
 // Poste client : écran + socle, dans l'esprit d'un ordinateur portable simplifié.
 export function computerIcon(color, size = 24) {
   const s = size / 24;

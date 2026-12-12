@@ -5,6 +5,10 @@ import { resolveLinks } from "../model/docs.js";
 let popover = null;
 let hideTimer = null;
 let currentTarget = null;
+// Écran tactile (pas de survol possible) : une seule déclaration pour tout le projet, les noms
+// de premier niveau devant être uniques dans le bundle (§3).
+export const COARSE_POINTER =
+  typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(hover: none)") : { matches: false };
 
 export function initTooltips() {
   if (popover) return popover;
@@ -73,10 +77,52 @@ export function attachTooltip(el, entryProvider) {
   initTooltips();
   el.tabIndex = el.tabIndex ?? 0;
   const open = () => show(el, entryProvider());
-  el.addEventListener("mouseenter", open);
-  el.addEventListener("focus", open);
-  el.addEventListener("mouseleave", scheduleHide);
-  el.addEventListener("blur", scheduleHide);
+  if (!COARSE_POINTER.matches) {
+    el.addEventListener("mouseenter", open);
+    el.addEventListener("focus", open);
+    el.addEventListener("mouseleave", scheduleHide);
+    el.addEventListener("blur", scheduleHide);
+  }
+  // Écran tactile : il n'y a pas de survol, et le focus au doigt n'est pas garanti d'un
+  // navigateur à l'autre. Un appui ouvre donc le cadre, un second le referme, et un appui
+  // ailleurs aussi (demande du 12 décembre 2026, passe mobile). La requête média `hover: none`
+  // est fausse sur un bureau : la vue PC ne change pas.
+  if (COARSE_POINTER.matches) {
+    // Écran tactile : aucun gestionnaire de survol, et c'est l'appui seul qui commande. Un appui
+    // sur un écran tactile produit malgré tout une séquence de compatibilité souris qui se
+    // termine par un `mouseleave` : branchés comme sur bureau, le focus ouvrait le cadre et ce
+    // `mouseleave` le refermait 150 ms plus tard, si bien que rien ne restait affiché (mesuré au
+    // protocole DevTools le 12 décembre 2026). L'état est en plus relevé au `pointerdown`, donc
+    // avant le `focus` que l'appui provoque, pour qu'un second appui referme vraiment.
+    let wasOpen = false;
+    el.addEventListener("pointerdown", () => {
+      wasOpen = currentTarget === el && !popover.hidden;
+    });
+    el.addEventListener("click", () => {
+      cancelHide();
+      if (wasOpen) {
+        popover.hidden = true;
+        currentTarget = null;
+      } else {
+        open();
+      }
+    });
+  }
+}
+
+// Un appui en dehors referme le cadre ouvert au doigt.
+if (typeof document !== "undefined") {
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (!COARSE_POINTER.matches || !popover || popover.hidden) return;
+      if (currentTarget && (currentTarget === e.target || currentTarget.contains(e.target))) return;
+      if (popover.contains(e.target)) return;
+      popover.hidden = true;
+      currentTarget = null;
+    },
+    true
+  );
 }
 
 export function closeAllTooltips() {

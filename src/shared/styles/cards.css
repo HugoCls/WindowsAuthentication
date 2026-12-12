@@ -5,6 +5,13 @@
 
 .pcards {
   --cards-accent: var(--focus);
+  /* La couleur de repère du mode est un ambre neutre posé en dur par le descripteur (§19.2),
+     donc la même dans les deux thèmes : mesurée, elle ne donne que 2,97:1 sur le fond de nuit,
+     sous les 3:1 que §4.2 exige d'un trait. `--cards-ink` est la version de cette teinte qui se
+     lit sur le fond, et c'est elle qui colore tout ce qui est hors zone (pastilles de la matrice,
+     filet, jauges de colonne) ; `--cards-accent` reste la teinte de repère elle-même. Même
+     procédé que `--group-ink` pour les zones (§19.1). */
+  --cards-ink: var(--cards-accent);
   /* Trois tailles de titre nettement au-dessus du texte (demande du 11 décembre 2026,
      « agrandis de ouf les titres par rapport au texte »). Ce sont des tailles de plus que les
      quatre de §5.3, et comme les teintes de zone (§19.1) elles sont confinées à cette seule vue :
@@ -20,6 +27,16 @@
   padding-block-end: calc(var(--space-4) * 3);
   height: 100%;
   box-sizing: border-box;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pcards {
+    --cards-ink: color-mix(in srgb, var(--cards-accent) 65%, #FFFFFF);
+  }
+}
+
+:root[data-theme="dark"] .pcards {
+  --cards-ink: color-mix(in srgb, var(--cards-accent) 65%, #FFFFFF);
 }
 
 .pcards-head {
@@ -42,15 +59,107 @@
   color: var(--ink-2);
 }
 
+/* --- Les pastilles de niveau (§19.1) -------------------------------------------------
+   Un seul dessin, trois emplois : la bande de couverture d'une fiche, une case de la matrice,
+   une entrée de légende. La taille est posée ici, la couleur vient du niveau. `--full` suit la
+   teinte de la zone quand il y en a une (`--group-ink`, hérité de la zone, §19.1) et la couleur
+   du mode dans la matrice, qui est hors zone. */
+
+.plevel svg {
+  width: var(--pip, 13px);
+  height: var(--pip, 13px);
+  display: block;
+}
+
+.plevel--full {
+  color: var(--group-ink, var(--cards-ink));
+}
+
+.plevel--partial {
+  color: color-mix(in srgb, var(--group-ink, var(--cards-ink)) 70%, var(--ink-2));
+}
+
+/* « Ne ferme pas » : un contour en pointillé, délibérément discret puisqu'il dit une absence,
+   mais pas invisible pour autant. Mesuré sur le fond des quatre zones et dans les deux thèmes,
+   85 % de l'encre secondaire est le minimum qui tienne les 3:1 de §4.2 (2,2:1 à 55 %). */
+.plevel--none {
+  color: color-mix(in srgb, var(--ink-2) 85%, transparent);
+}
+
+/* Une case qui ouvre au lieu de fermer : elle n'est pas « vide », elle va dans l'autre sens,
+   d'où la seule couleur d'erreur de la page (hors clé, §14). Aucune donnée ne l'emploie depuis le
+   retrait du groupe « Faux amis », la règle reste pour le jour où une case le redira. */
+.plevel--open {
+  color: var(--error);
+}
+
+/* Texte repris par un lecteur d'écran et par la recherche dans la page : un dessin ne porte
+   jamais l'information seul (§4.1). */
+.psr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* La légende des quatre niveaux, en tête de page et sous la matrice. */
+.plegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plegend-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  --pip: 14px;
+}
+
+.plegend-label {
+  font-size: var(--size-note);
+  color: var(--ink-2);
+}
+
+/* La bande de couverture d'une fiche : une pastille par magasin, dans l'ordre des colonnes de
+   la matrice. C'est le remplacement visuel d'une phrase (§19.1). */
+.pcover {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  /* Poussée à droite du titre de la fiche (demande du 12 décembre 2026). `auto` d'un côté
+     seulement : si le nom est long, la bande passe à la ligne au lieu de le comprimer. */
+  margin-inline-start: auto;
+  padding: 5px var(--space-2);
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--group-ink) 22%, var(--line));
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  width: fit-content;
+}
+
+.pcover-seg {
+  display: block;
+  cursor: help;
+}
+
 /* --- La matrice ---------------------------------------------------------------------- */
 
 .pmatrix {
   margin-block-start: calc(var(--space-4) * 1.5);
   padding: var(--space-3);
   border: 1px solid var(--line);
-  border-inline-start: 3px solid var(--cards-accent);
+  border-inline-start: 3px solid var(--cards-ink);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--cards-accent) 4%, var(--bg));
+  background: color-mix(in srgb, var(--cards-ink) 7%, var(--bg));
 }
 
 .pmatrix-title {
@@ -105,60 +214,52 @@
 
 .pmatrix-rowlink:hover,
 .pmatrix-rowlink:focus-visible {
-  color: var(--cards-accent);
+  color: var(--cards-ink);
 }
 
 .pmatrix-cell {
+  --pip: 15px;
+  position: relative;
   text-align: center;
   cursor: default;
 }
 
-.pmatrix-symbol {
-  font-size: var(--size-text);
-  line-height: 1;
+.pmatrix-cell svg {
+  margin-inline: auto;
 }
 
-.pmatrix-cell--full .pmatrix-symbol {
-  color: var(--cards-accent);
+.pmatrix-cell.plevel--full,
+.pmatrix-cell.plevel--partial,
+.pmatrix-cell.plevel--open {
+  background: color-mix(in srgb, var(--cards-ink) 9%, transparent);
 }
 
-.pmatrix-cell--partial .pmatrix-symbol {
-  color: color-mix(in srgb, var(--cards-accent) 55%, var(--ink-2));
+/* En-tête de colonne : son nom, puis une jauge qui dit combien de protections la ferment. Une
+   colonne que presque personne ne couvre se voit vide, ce qui est le message du mode (§19.1). */
+.pmatrix-colname {
+  display: block;
 }
 
-.pmatrix-cell--none .pmatrix-symbol {
-  color: var(--line);
-}
-
-/* Un faux ami : la case n'est pas « vide », elle va dans l'autre sens. */
-.pmatrix-cell--open .pmatrix-symbol {
-  color: var(--error);
-}
-
-.pmatrix-cell--full,
-.pmatrix-cell--partial,
-.pmatrix-cell--open {
-  background: color-mix(in srgb, var(--cards-accent) 7%, transparent);
-}
-
-/* Texte repris par un lecteur d'écran, et par la recherche dans la page : le symbole seul ne
-   porte jamais l'information (§4.1). */
-.pmatrix-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
+.pmatrix-colbar {
+  display: block;
+  margin-block-start: 5px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink-2) 22%, transparent);
   overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  cursor: help;
 }
 
-.pmatrix-legend {
-  margin: var(--space-2) 0 0;
-  font-size: var(--size-note);
-  color: var(--ink-2);
-  white-space: pre-wrap;
+.pmatrix-colbar-fill {
+  display: block;
+  height: 100%;
+  width: var(--colbar, 0%);
+  border-radius: 999px;
+  background: var(--cards-ink);
+}
+
+.pmatrix-rowemoji {
+  margin-inline-end: var(--space-1);
 }
 
 .pmatrix-readings {
@@ -259,8 +360,8 @@
    totalité de l'écran ») : avec `auto-fill`, un groupe de trois fiches sur un écran qui tiendrait
    quatre colonnes laissait une colonne vide à droite. `auto-fit` efface les pistes vides et les
    fiches restantes se partagent toute la largeur. Le `max-width` des fiches (ci-dessous) borne
-   l'étirement, sans quoi la fiche seule du groupe « Faux amis » traverserait l'écran et ses
-   lignes dépasseraient les 70 caractères de §5.3. */
+   l'étirement, sans quoi un groupe d'une seule fiche la ferait traverser l'écran et ses lignes
+   dépasseraient les 70 caractères de §5.3. */
 .pcards-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
@@ -288,6 +389,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  flex-wrap: wrap;
 }
 
 .pcard-emoji {
@@ -309,12 +411,29 @@
 }
 
 /* Les deux listes ont le même poids : même taille, même graisse, même couleur de libellé.
-   C'est délibéré (§19), « ne ferme pas » n'est pas une note de bas de page. */
+   C'est délibéré (§19), « ne ferme pas » n'est pas une note de bas de page. Seul le cadenas
+   change, fermé ou ouvert, le pictogramme que le projet emploie déjà pour « scellé » et
+   « ouvert » (§4.3) : on voit laquelle est laquelle avant d'avoir lu le titre. */
 .pcard-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   margin: var(--space-3) 0 var(--space-1);
   font-size: var(--size-text);
   font-weight: var(--weight-strong);
   color: var(--ink-2);
+}
+
+.pcard-heading-icon {
+  display: inline-flex;
+}
+
+.pcard-heading--closed .pcard-heading-icon {
+  color: var(--group-ink);
+}
+
+.pcard-heading--open .pcard-heading-icon {
+  color: color-mix(in srgb, var(--ink-2) 80%, transparent);
 }
 
 .pcard-lines {
@@ -359,23 +478,38 @@
   align-self: center;
 }
 
-.pcard-meta {
-  margin: var(--space-2) 0 0;
+/* Coût, réglage et note : trois phrases longues passées derrière trois pastilles (§19.1), donc
+   un bouton chacune pour que le clavier les atteigne comme la souris. */
+.pcard-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin-block-start: var(--space-3);
+}
+
+.pcard-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px var(--space-2) 3px 5px;
+  border: 1px solid color-mix(in srgb, var(--group-ink) 25%, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  color: var(--ink-2);
+  font: inherit;
   font-size: var(--size-note);
+  cursor: help;
+}
+
+.pcard-chip:hover,
+.pcard-chip:focus-visible {
+  border-color: var(--group-ink);
   color: var(--ink);
 }
 
-.pcard-meta-label {
-  font-weight: var(--weight-strong);
-  color: var(--ink-2);
-}
-
-.pcard-note {
-  margin: var(--space-2) 0 0;
-  padding-inline-start: var(--space-2);
-  border-inline-start: 2px solid color-mix(in srgb, var(--group-ink) 45%, var(--line));
-  font-size: var(--size-note);
-  color: var(--ink-2);
+.pcard-chip-icon {
+  display: inline-flex;
+  color: var(--group-ink);
 }
 
 .pcard-see {
@@ -536,6 +670,31 @@
 @media (max-width: 700px) {
   .pcards-grid {
     grid-template-columns: 1fr;
+  }
+
+  .pcards {
+    padding: var(--space-3);
+  }
+
+  /* L'étiquette de clé était renvoyée à l'extrême droite de la fiche par la troisième colonne de
+     la grille : sur un écran étroit, elle se retrouvait seule, à deux lignes de la ligne qu'elle
+     désigne. Elle passe à la suite du texte, où elle se lit comme ce qu'elle est, la clé citée
+     par cette ligne (demande du 12 décembre 2026). */
+  .pcard-line {
+    grid-template-columns: auto 1fr;
+  }
+
+  .pcard-key-tag {
+    grid-column: 2;
+    justify-self: start;
+    align-self: start;
+    margin-block-start: 2px;
+  }
+
+  /* Le titre d'une fiche et sa bande de couverture ne tiennent pas toujours sur une ligne : la
+     bande passe dessous, alignée à gauche comme le reste. */
+  .pcover {
+    margin-inline-start: 0;
   }
 
   /* Un titre de 38 px sur une colonne de 400 px passerait à la ligne au milieu d'un mot : les

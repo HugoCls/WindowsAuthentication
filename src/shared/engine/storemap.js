@@ -21,7 +21,7 @@ import { svgEl, SVG_NS } from "./svg.js";
 import { shieldIcon } from "./icons.js";
 import { resolveLinks } from "../model/docs.js";
 import { keyColor } from "./scene.js";
-import { attachTooltip } from "./tooltip.js";
+import { attachTooltip, COARSE_POINTER } from "./tooltip.js";
 
 // Formes connues de la carte. Exportée pour que tests/scenarios.test.mjs refuse une forme
 // inconnue, qui donnerait une carte muette (une boîte sans rien qui la distingue).
@@ -263,6 +263,30 @@ function panelPlacement(pos) {
 // Le placement par classes (ci-dessus) suffit presque toujours, mais un panneau long près d'un
 // bord dépasserait quand même : avant de l'afficher, on le mesure et on le ramène dans la scène.
 // `visibility: hidden` laisse l'élément dans le flux, donc mesurable avant d'être visible.
+// Un écran tactile n'a pas de survol (demande du 12 décembre 2026, passe mobile) : un appui sur
+// l'objet ouvrait directement son schéma, donc tout ce que le panneau raconte (ce que le magasin
+// garde, son emplacement exact, ses schémas) était inatteignable au doigt. Le premier appui
+// l'ouvre, le second ouvre le magasin, et un appui ailleurs le referme. Détecté par la requête
+// média `hover: none`, donc rigoureusement sans effet sur la vue bureau.
+function tapToReveal(item, open, onOpen) {
+  // L'état est relevé au `pointerdown`, donc AVANT le `focus` que l'appui provoque : c'est ce
+  // focus qui pose la classe `open`, et la tester dans le `click` faisait croire que le panneau
+  // était déjà ouvert, si bien que le premier appui ouvrait le schéma sans rien montrer (mesuré
+  // le 12 décembre 2026).
+  let wasOpen = false;
+  open.addEventListener("pointerdown", () => {
+    wasOpen = item.classList.contains("open");
+  });
+  open.addEventListener("click", (e) => {
+    if (!COARSE_POINTER.matches || wasOpen) return onOpen();
+    e.preventDefault();
+    for (const other of (item.closest(".smap-field") || document).querySelectorAll(".smap-item.open")) {
+      if (other !== item) other.classList.remove("open");
+    }
+    item.classList.add("open");
+  });
+}
+
 function fitPanel(item, panel) {
   const pane = item.closest(".map-pane");
   if (!pane) return;
@@ -348,7 +372,7 @@ function buildStoreItem(store, zone, index, opts, seen) {
   lift.appendChild(smapEl("span", { class: "smap-name" }, [store.name]));
   open.appendChild(lift);
   open.setAttribute("aria-label", `${store.name} : ouvrir la documentation de ce magasin`);
-  open.addEventListener("click", () => opts.onOpen(store.mode, null));
+  tapToReveal(item, open, () => opts.onOpen(store.mode, null));
   item.appendChild(open);
 
   // Au clavier, `:hover` ne joue pas : le focus sur l'objet ouvre le panneau par une classe, et
@@ -563,7 +587,7 @@ function buildOverlayItem(store, map, opts, seen) {
   open.appendChild(text);
   open.appendChild(smapEl("span", { class: "smap-overlay-go", "aria-hidden": "true" }, ["→"]));
   open.setAttribute("aria-label", `${store.name} : ouvrir les fiches de protection`);
-  open.addEventListener("click", () => opts.onOpen(store.mode, null));
+  tapToReveal(item, open, () => opts.onOpen(store.mode, null));
   item.appendChild(open);
 
   open.addEventListener("focus", () => item.classList.add("open"));
