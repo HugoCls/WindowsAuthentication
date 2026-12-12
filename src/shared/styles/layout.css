@@ -403,10 +403,10 @@
     min-height: 320px;
   }
 
-  /* L'arbre de dérivation des clés est un SVG dessiné à sa largeur naturelle (486 px mesurés) :
-     il poussait toute la page à 498 px de large, donc la page entière défilait horizontalement.
-     Il défile maintenant dans sa section, comme le tableau des protections et les formules :
-     réduire l'arbre à la largeur de l'écran aurait ramené ses libellés sous 10 px (§5.3). */
+  /* Le panneau de droite n'affiche plus l'arbre de dérivation des clés ni les valeurs calculées :
+     il ne reste que la phrase et l'explication de l'étape. Elles peuvent encore déborder sur un
+     écran étroit (formules, longs blocs de texte), donc chaque section garde son propre
+     défilement horizontal plutôt que de pousser toute la page. */
   .panel-section {
     padding: var(--space-3);
     overflow-x: auto;

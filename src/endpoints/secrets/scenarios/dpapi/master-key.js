@@ -52,7 +52,7 @@ const PHASE_DECHIFFREMENT = "Déchiffrement d'un blob";
 export const scenarioDpapiMasterKey = {
   id: "secrets-dpapi-masterkey",
   mode: "dpapi",
-  title: "Protection d'une donnée",
+  title: "Protection d'une donnée, côté utilisateur",
   description: "La master key d'alice, puis l'ouverture d'une donnée protégée.",
   priority: "P1",
   group: "utilisateur",
@@ -186,7 +186,7 @@ export const scenarioDpapiMasterKey = {
       phrase:
         "Le mot de passe de session d'alice passe par SHA-1, puis par un HMAC avec son SID : c'est cette clé qui protégera MK_alice.",
       detail:
-        "Le mot de passe est le seul point d'entrée de toute la chaîne [[dpapi_wiki|DPAPI]], mais il ne suffit pas : le SID entre dans la dérivation, et c'est pour cela qu'un outil d'analyse le réclame toujours à côté du mot de passe. Conséquence directe : deux comptes de même mot de passe, sur deux machines, n'ont pas la même clé, et le chemin du fichier de master key contient justement ce SID.",
+        "Le mot de passe est le seul point d'entrée de toute la chaîne [[dpapi_wiki|DPAPI]], mais il ne suffit pas : le SID entre dans la dérivation, et c'est pour cela qu'un outil d'analyse le réclame toujours à côté du mot de passe. Conséquence directe : deux comptes de même mot de passe, sur deux machines, n'ont pas la même clé, et le chemin du fichier de master key contient justement ce SID. Pour la machine, il n'y a pas de mot de passe à saisir : c'est le secret LSA DPAPI_SYSTEM qui tient exactement cette place, sous la forme de deux blocs de 20 octets, l'un pour le contexte machine, l'autre pour le contexte utilisateur de SYSTEM (module LSA).",
       formula:
         "\\mathsf{preKey}_{\\text{alice}} = \\operatorname{SHA\\text{-}1}\\big(\\operatorname{UTF\\text{-}16LE}(\\key{pwd_alice})\\big)\\\\" +
         "K^{\\text{user}}_{\\text{alice}} = \\operatorname{HMAC\\text{-}SHA1}\\big(\\mathsf{preKey}_{\\text{alice}},\\ \\operatorname{UTF\\text{-}16LE}(\\mathsf{SID}_{\\text{alice}} \\cat \\operatorname{Z}(1))\\big)",

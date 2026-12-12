@@ -79,7 +79,7 @@ export const scenarioLsaSecrets = {
   isDefault: true,
   overview: {
     intro:
-      "À côté des comptes locaux, Windows garde ses propres secrets : le mot de passe que la machine utilise pour parler au domaine, ce qui tient lieu de mot de passe au DPAPI de la machine, et les mots de passe des services configurés avec un compte. Tous vivent au même endroit, protégés par la même clé.",
+      "Les secrets LSA sont des secrets que Windows et certains services gardent pour eux-mêmes : la machine s'en sert pour parler au domaine, pour protéger ses propres données, et certains services pour conserver le mot de passe de leur compte. Ils vivent tous au même endroit, protégés par une seule clé.",
     steps: [
       "La clé des secrets de la machine est tirée au hasard, puis rangée chiffrée sous la clé de démarrage.",
       "Elle se descelle avec cette clé de démarrage, lue dans une autre ruche.",
@@ -191,9 +191,9 @@ export const scenarioLsaSecrets = {
       title: "Le bootkey dort dans SYSTEM",
       phase: PHASE_LSA_GEN,
       phrase:
-        "Le bootkey est le même que pour la SAM : seize octets dispersés en clair dans quatre noms de classe de la ruche SYSTEM.",
+        "Quatre sous-clés de la ruche SYSTEM cachent seize octets dans leurs noms de classe. Une permutation fixe les remet en ordre.",
       detail:
-        "Une seule clé de démarrage par machine, et elle scelle les trois magasins locaux : la clé de la SAM, la clé LSA, et le PEK si la machine est contrôleur de domaine. C'est pourquoi la ruche SYSTEM revient dans chaque situation de cet endpoint, et pourquoi la copier est toujours la première pièce que cherche un outil d'analyse.",
+        "Ce n'est pas de la cryptographie, c'est de l'obscurcissement : le [[syskey_wiki|bootkey]] est en clair dans la ruche, simplement dispersé entre JD, Skew1, GBG et Data, sous HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa, et une permutation fixe remet ces seize octets en ordre. C'est le même bootkey que pour la SAM : une seule clé de démarrage par machine, qui scelle aussi bien la clé de la SAM que la clé LSA, et le PEK si la machine est contrôleur de domaine.",
       formula:
         "\\key{bootkey} = \\operatorname{descramble}(\\mathsf{JD} \\cat \\mathsf{Skew1} \\cat \\mathsf{GBG} \\cat \\mathsf{Data})",
       actors: ["system"],
@@ -244,11 +244,12 @@ export const scenarioLsaSecrets = {
         : "Chaque entrée porte son propre sel, tiré au hasard : c'est lui, avec la clé LSA, qui donne la clé de ce secret.",
       detail: legacy
         ? "Pas de clé intermédiaire ici : la clé LSA est découpée en morceaux de 7 octets, chacun servant de clé [[des|DES]] pour un bloc de 8 octets, puis on repart du début de la clé quand il reste moins de 7 octets ([MS-LSAD] §5.1.2). Aucune clé par entrée, aucun sel : deux entrées de même valeur donnent donc le même chiffré, ce que la génération suivante corrige."
-        : "Idée reçue à corriger, et le projet l'a longtemps affichée à tort : le NOM de l'entrée n'intervient nulle part. La clé de ce secret est SHA-256 de la clé LSA suivie du sel répété mille fois, et ce sel, 32 octets aléatoires, est écrit en clair au début du secret chiffré. C'est donc le sel, et non le nom, qui fait que deux entrées de même valeur se chiffrent différemment.",
+        : "On chiffre la valeur en AES avec une clé dérivée de la clé LSA et du sel de l'entrée.",
       formula: legacy
         ? "\\text{valeur chiffrée} = \\operatorname{DES}(\\key{lsa_key}_{[7k..7k+7)},\\ \\mathsf{bloc}_k)"
         : "K_{\\mathsf{secret}} = \\operatorname{SHA\\text{-}256}\\big(\\key{lsa_key} \\cat \\mathsf{sel}^{\\times 1000}\\big)\\\\" +
-          "\\mathsf{sel} = \\text{chiffré}_{[0,\\,32)}",
+          "\\mathsf{sel} = \\text{chiffré}_{[0,\\,32)}\\\\" +
+          "\\text{chiffré} = \\operatorname{AES\\text{-}CBC}\\big(K_{\\mathsf{secret}},\\ \\mathsf{valeur}\\big)",
       actors: ["security"],
       message: null,
       envelopes: [
@@ -296,7 +297,7 @@ export const scenarioLsaSecrets = {
       phrase:
         "Deuxième niveau : le bootkey et le sel de la ruche déchiffrent la valeur, qui rend la clé LSA.",
       detail:
-        "Compare la valeur obtenue à celle du tout premier calcul de cette situation : elles sont identiques. C'est la démonstration que la clé LSA est une donnée stockée, et non un calcul à partir du bootkey. Aucune somme de contrôle ici, contrairement à la SAM : c'est la suite de la chaîne qui révèle une erreur de bootkey, les secrets déchiffrés étant alors incohérents.",
+        "La clé obtenue est identique à celle tirée au hasard plus haut : c'est la preuve que la clé LSA est une donnée stockée, et non un calcul à partir du bootkey. Aucune somme de contrôle ici, contrairement à la SAM : c'est la suite de la chaîne qui révèle une erreur de bootkey, les secrets déchiffrés étant alors incohérents.",
       formula: legacy
         ? "\\key{lsa_key} = \\operatorname{RC4}^{-1}\\big(\\operatorname{MD5}(\\key{bootkey} \\cat \\mathsf{sel}^{\\times 1000}),\\ \\mathsf{PolSecretEncryptionKey}\\big)"
         : "\\key{lsa_key} = \\operatorname{AES}^{-1}\\big(\\operatorname{SHA\\text{-}256}(\\key{bootkey} \\cat \\mathsf{sel}^{\\times 1000}),\\ \\mathsf{PolEKList}\\big)",

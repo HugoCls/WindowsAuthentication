@@ -112,7 +112,7 @@ select.selector {
   text-align: left;
 }
 .picker-value {
-  max-width: 26ch;
+  max-width: 34ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -751,6 +751,23 @@ input.selector:focus-visible,
   border-top: none;
   border-right: 2px solid var(--accent, var(--line));
   border-bottom: 2px solid var(--accent, var(--line));
+}
+/* Passerelle invisible entre l'info-bulle et son élément (§5.8) : la bulle se pose 10 px avant
+   lui, et cet écart peut tomber sur l'élément voisin (les lignes d'une liste sont espacées de
+   5 px). Sans cette bande, aller vers l'info-bulle traversait la ligne du dessus, dont le survol
+   prenait la place : l'info-bulle « disparaissait au profit de la carte d'au-dessus ». Même
+   passerelle que celle d'un panneau de magasin (§17.4). */
+.tooltip-popover::after {
+  content: "";
+  position: absolute;
+  left: -16px;
+  right: -16px;
+  top: -12px;
+  height: 12px;
+}
+.tooltip-popover--above::after {
+  top: auto;
+  bottom: -12px;
 }
 .tooltip-popover[hidden] {
   display: none;

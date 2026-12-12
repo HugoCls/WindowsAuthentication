@@ -182,7 +182,7 @@ for (const endpoint of ENDPOINTS) {
     const ol = `${mapLabel} couche '${id}'`;
     ok(!placed.includes(id), `${ol} : hors zone, puisque ce n'est pas un lieu`);
     ok(!overlay.pos && !overlay.shape && !overlay.holds, `${ol} : ni place, ni forme 3D, ni secrets gardés`);
-    for (const field of ["name", "object", "tagline", "subtitle", "where"]) {
+    for (const field of ["name", "tagline", "subtitle", "where"]) {
       ok(typeof overlay[field] === "string" && overlay[field].trim().length > 0, `${ol} : '${field}' non vide`);
     }
     // Le bandeau porte le même pictogramme que le mode qu'il ouvre (§19.1), donc la carte et la
@@ -211,7 +211,7 @@ for (const endpoint of ENDPOINTS) {
     const sl = `${mapLabel} magasin '${id}'`;
     ok(mapModes.includes(store.mode), `${sl} : mode connu de l'endpoint ('${store.mode}')`);
     ok(STORE_SHAPES.includes(store.shape), `${sl} : forme 3D connue du moteur ('${store.shape}')`);
-    for (const field of ["name", "object", "subtitle", "where"]) {
+    for (const field of ["name", "subtitle", "where"]) {
       ok(typeof store[field] === "string" && store[field].trim().length > 0, `${sl} : '${field}' non vide`);
     }
     // Place dans la scène (§17, révision du 11 décembre 2026) : en pourcentage de la largeur et
@@ -234,8 +234,17 @@ for (const endpoint of ENDPOINTS) {
     for (const line of store.labels || []) {
       ok(typeof line === "string" && line.trim().length > 0, `${sl} : explication d'étiquette non vide`);
     }
-    ok(Array.isArray(store.holds) && store.holds.length >= 2, `${sl} : au moins deux types de secrets listés`);
-    for (const hold of store.holds || []) {
+    // Le contenu se déclare en liste plate (`holds`) ou en groupes nommés quand le magasin a deux
+    // états (au repos et en mémoire, cas de LSA et LSASS, §17) : `holdGroups`, chaque groupe avec
+    // son intitulé.
+    const holdEntries = store.holdGroups
+      ? store.holdGroups.flatMap((group) => {
+          ok(typeof group.label === "string" && group.label.trim().length > 0, `${sl} : chaque groupe de contenu a un intitulé`);
+          return group.items || [];
+        })
+      : store.holds || [];
+    ok(holdEntries.length >= 2, `${sl} : au moins deux types de secrets listés`);
+    for (const hold of holdEntries) {
       ok(typeof hold.label === "string" && hold.label.trim().length > 0, `${sl} : chaque ligne a un libellé`);
       if (hold.keyId) {
         ok(Object.prototype.hasOwnProperty.call(KEY_REGISTRY, hold.keyId), `${sl} : clé connue ('${hold.keyId}')`);
@@ -272,7 +281,10 @@ for (const endpoint of ENDPOINTS) {
   for (const link of map.links || []) mapTexts.push(link.label, link.note);
   for (const store of Object.values(map.stores)) {
     mapTexts.push(store.subtitle, store.where, ...(store.labels || []));
-    for (const hold of store.holds || []) mapTexts.push(hold.label, hold.note || "");
+    const holdEntries = store.holdGroups
+      ? store.holdGroups.flatMap((g) => [{ label: g.label }, ...(g.items || [])])
+      : store.holds || [];
+    for (const hold of holdEntries) mapTexts.push(hold.label, hold.note || "");
   }
   for (const text of mapTexts) {
     for (const id of extractLinkIds(text)) {

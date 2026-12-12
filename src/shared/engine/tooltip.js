@@ -64,6 +64,11 @@ function position(el) {
 
 function show(el, entry) {
   initTooltips();
+  // Un affichage annule une fermeture déjà programmée : sans cela, le `mouseleave` d'un survol
+  // précédent (ou d'un passage rapide sur la ligne) laissait un minuteur en attente, qui cachait
+  // la nouvelle info-bulle ~150 ms après son ouverture, pointeur pourtant resté sur l'élément.
+  // C'est ce qui rendait l'affichage des détails instable sur les lignes de la carte (§17.2).
+  cancelHide();
   popover.innerHTML = renderEntryHtml(entry);
   popover.style.setProperty("--accent", entry.color || "var(--ink-2)");
   popover.hidden = false;
@@ -126,6 +131,7 @@ if (typeof document !== "undefined") {
 }
 
 export function closeAllTooltips() {
+  cancelHide();
   if (popover) popover.hidden = true;
   currentTarget = null;
 }

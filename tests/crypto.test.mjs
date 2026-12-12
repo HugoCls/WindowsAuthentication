@@ -92,6 +92,7 @@ import {
   dpapiEncryptMasterKeyModern,
   dpapiPreKeyWithSid,
   dpapiProtectBlob,
+  dpapiSystemPreKeys,
   dpapiUnprotectBlob,
   dpapiUserPreKey,
 } from "../src/shared/crypto/windpapi.js";
@@ -1014,6 +1015,19 @@ function randomBytes(rng, len) {
   ok(
     bytesToHex(userKeyA) !== bytesToHex(dpapiPreKeyWithSid(preKey, sidB)),
     "le SID discrimine : même mot de passe, deux comptes, deux clés"
+  );
+
+  // DPAPI_SYSTEM (§15.2) : deux pré-clés déjà formées, prises telles quelles dans le secret de
+  // 40 octets, sans passer par aucun hachage (là où un utilisateur hache son mot de passe).
+  const systemSecret = randomBytes(rng, 40);
+  const systemKeys = dpapiSystemPreKeys(systemSecret);
+  eq(systemKeys.machine, systemSecret.slice(0, 20), "DPAPI_SYSTEM : la pré-clé machine est le 1er bloc de 20 o");
+  eq(systemKeys.user, systemSecret.slice(20, 40), "DPAPI_SYSTEM : la pré-clé SYSTEM est le 2nd bloc de 20 o");
+  ok(bytesToHex(systemKeys.machine) !== bytesToHex(systemKeys.user), "les deux contextes ont des pré-clés différentes");
+  eq(
+    dpapiPreKeyWithSid(systemKeys.machine, "S-1-5-18"),
+    hmacSha1(systemKeys.machine, new Uint8Array([...utf16leToBytes("S-1-5-18"), 0, 0])),
+    "contexte machine : la pré-clé entre directement dans le HMAC du SID, sans hachage"
   );
 
   const masterKey = randomBytes(rng, 64);

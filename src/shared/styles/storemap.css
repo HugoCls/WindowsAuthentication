@@ -521,10 +521,6 @@
   font-size: var(--size-title);
   font-weight: var(--weight-strong);
 }
-.smap-shape-label {
-  font-size: var(--size-note);
-  color: var(--ink-2);
-}
 
 /* Les étiquettes portées par l'objet lui-même (F et V sur les tiroirs de la SAM), expliquées là
    où on les lit : deux lettres sans légende ne sont pas une information (§15.1). */
@@ -553,6 +549,10 @@
   font-size: var(--size-note);
   color: var(--ink-2);
   line-height: 1.45;
+  /* Un emplacement peut tenir sur plusieurs lignes (chemin de fichier mis à part, §17.2) : les
+     retours à la ligne du texte sont conservés, l'indentation et les espaces multiples, non. */
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 .smap-where-label {
   font-weight: var(--weight-strong);

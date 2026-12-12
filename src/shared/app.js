@@ -11,8 +11,6 @@ import { renderLegend, highlightKey, clearHighlight } from "./engine/legend.js";
 import { renderScenarioPicker } from "./engine/picker.js";
 import { renderStoreMap } from "./engine/storemap.js";
 import { renderCards } from "./engine/cards.js";
-import { renderTree } from "./engine/tree.js";
-import { renderCalcPanel } from "./engine/livecalc.js";
 import { attachTooltip, closeAllTooltips, COARSE_POINTER } from "./engine/tooltip.js";
 import { resolveLinks } from "./model/docs.js";
 import { renderLatex } from "./model/latex.js";
@@ -256,31 +254,11 @@ function buildAppSkeleton() {
   panelDetail.appendChild(formulaBox);
   panelDetail.appendChild(detailText);
 
-  const panelValues = el("section", { class: "panel-section panel-values" });
-  const valuesHeading = el("h3", { class: "panel-heading" }, ["Valeurs calculées"]);
-  const calcFields = el("div", { class: "calc-fields", id: "calc-fields" });
-  panelValues.appendChild(valuesHeading);
-  panelValues.appendChild(calcFields);
-
-  const inputsDetails = el("details", { class: "panel-disclosure", id: "inputs-disclosure" });
-  const inputsSummary = el("summary", {}, ["Entrées de la démonstration"]);
-  const inputsBody = el("div", { class: "inputs-form", id: "inputs-form" });
-  inputsDetails.appendChild(inputsSummary);
-  inputsDetails.appendChild(inputsBody);
-
-  // L'arbre de dérivation des clés (§9) est affiché en permanence, au-dessus des valeurs
-  // calculées, et non plus dans un tiroir : c'est le fil conducteur du projet (d'où vient
-  // chaque clé), pas une annexe à déplier (demande du 5 décembre 2026).
-  const panelTree = el("section", { class: "panel-section panel-tree" });
-  panelTree.appendChild(el("h3", { class: "panel-heading" }, ["Arbre de dérivation des clés"]));
-  const treeContainer = el("div", { id: "tree-container" });
-  panelTree.appendChild(treeContainer);
-
+  // Le panneau de droite se limite à la phrase et à l'explication précise de l'étape survolée :
+  // l'arbre de dérivation des clés et les valeurs calculées en ont été retirés, ainsi que le
+  // tiroir des entrées de la démonstration.
   rightPanel.appendChild(panelPhrase);
   rightPanel.appendChild(panelDetail);
-  rightPanel.appendChild(panelTree);
-  rightPanel.appendChild(panelValues);
-  rightPanel.appendChild(inputsDetails);
 
   main.appendChild(scenePane);
   main.appendChild(rightPanel);
@@ -318,8 +296,6 @@ function buildAppSkeleton() {
   // L'en-tête des acteurs suit le défilement horizontal de la scène pour rester aligné avec les
   // lignes de vie en dessous (§5.11) ; le défilement vertical, lui, ne le bouge jamais.
   sceneViewport.addEventListener("scroll", syncHeaderTransform);
-
-  renderInputsForm(inputsBody);
 }
 
 // Aligne l'en-tête des acteurs (fixe verticalement) sur le défilement horizontal de la scène
@@ -736,60 +712,11 @@ function renderScenarioOverview(which) {
     : "";
   detailEl.hidden = !overview;
 
-  document.getElementById("calc-fields").textContent = "Survole une étape de la timeline pour voir ses valeurs calculées.";
-
   document.getElementById("right-panel").style.setProperty("--panel-accent", modeAccent());
 }
 
 function restoreStepInfo() {
   renderStepInfo(hoveredIndex);
-}
-
-let recalcTimer = null;
-function scheduleRecalc() {
-  if (recalcTimer) clearTimeout(recalcTimer);
-  recalcTimer = setTimeout(() => {
-    recalcTimer = null;
-    rebuildSteps(true);
-  }, 200);
-}
-
-// Entrées de la démonstration (§10.1) : la liste des champs et les boutons de préréglage sont
-// propres à l'endpoint (un mot de passe de service côté authentification, un RID ou un nom de
-// machine côté secrets), donc fournis par son descripteur (§15).
-function renderInputsForm(container) {
-  container.innerHTML = "";
-  for (const field of EP.inputFields || []) {
-    const { key, label, type } = field;
-    const wrap = el("div", { class: "calc-field" });
-    const lbl = el("span", { class: "calc-label" }, [label]);
-    const input = el("input", { type, value: String(state.inputs[key]), class: "selector" });
-    input.addEventListener("input", () => {
-      state.inputs[key] = type === "number" ? Number(input.value) : input.value;
-      scheduleRecalc();
-    });
-    wrap.appendChild(lbl);
-    wrap.appendChild(input);
-    container.appendChild(wrap);
-  }
-  const btnRow = el("div", { class: "calc-field" });
-  for (const preset of EP.presets || []) {
-    const btn = el("button", { class: "nav-btn", type: "button" }, [preset.label]);
-    btn.addEventListener("click", () => {
-      Object.assign(state.inputs, preset.values);
-      renderInputsForm(container);
-      rebuildSteps(true);
-    });
-    btnRow.appendChild(btn);
-  }
-  const btnRandom = el("button", { class: "nav-btn", type: "button" }, ["Nouvelles valeurs aléatoires"]);
-  btnRandom.addEventListener("click", () => {
-    state.inputs.seed = Math.floor(Math.random() * 1e9);
-    renderInputsForm(container);
-    rebuildSteps(true);
-  });
-  btnRow.appendChild(btnRandom);
-  container.appendChild(btnRow);
 }
 
 // Rend la timeline entière. Par défaut (nouvelle situation), repart du haut à 100 %. Avec
@@ -862,10 +789,6 @@ function renderStepInfo(index) {
   const detailEl = document.getElementById("step-detail");
   detailEl.innerHTML = step.detail ? resolveLinks(step.detail, seen) : "";
   detailEl.hidden = !step.detail;
-
-  renderCalcPanel(document.getElementById("calc-fields"), step, ctx());
-
-  renderTree(document.getElementById("tree-container"), scenario, step.keys || [], ctx());
 
   renderLegend(document.getElementById("legend-row"), step.keys || [], pinnedKeyId, togglePinnedKey);
 

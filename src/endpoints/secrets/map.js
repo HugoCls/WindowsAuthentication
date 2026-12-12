@@ -85,7 +85,6 @@ export const SECRETS_MAP = {
       mode: "protections",
       name: "Protections",
       emoji: "🛡️",
-      object: "un bandeau posé sur la scène",
       tagline: "Ce qui s'ajoute par-dessus, et ce que ça ferme vraiment",
       subtitle:
         "Les protections qu'on ajoute aux magasins : [[ms_lsa_protection|RunAsPPL]], [[ms_cred_guard_how|Credential Guard]], et sept autres.",
@@ -98,7 +97,6 @@ export const SECRETS_MAP = {
       mode: "sam",
       name: "SAM",
       shape: "drawers",
-      object: "Un classeur à deux tiroirs",
       chips: ["F", "V"],
       pos: { x: 15, y: 38 },
       subtitle: "La [[sam_wiki|base des comptes locaux]] de cette machine, et rien d'autre : aucun compte du domaine n'y figure.",
@@ -139,42 +137,71 @@ export const SECRETS_MAP = {
       mode: "lsa",
       name: "LSA et LSASS",
       shape: "glass",
-      object: "Un coffre en verre",
       chips: ["$MACHINE.ACC", "DPAPI_SYSTEM", "NL$1"],
       pos: { x: 37, y: 61 },
       subtitle:
-        "Les secrets de la machine elle-même, et ceux des sessions ouvertes : ce que [[ms_credentials_processes|LSASS]] garde pour travailler.",
+        "Les secrets que Windows garde pour lui-même, et ceux des sessions ouvertes : ce que [[ms_credentials_processes|LSASS]] lit dans la ruche SECURITY ou détient en mémoire.",
+      // Le chemin est mis sur sa propre ligne (retours à la ligne conservés par le CSS, §17.2) :
+      // collé au reste, il cassait la lecture en fin de phrase.
       where:
-        "au repos, ruche SECURITY (clés Policy\\Secrets et Cache). En session, mémoire du processus LSASS, qui détient en clair les secrets des comptes connectés.",
-      holds: [
+        "au repos, ruche SECURITY, sous\nC:\\Windows\\System32\\config\\SECURITY\n(secrets dans Policy\\Secrets, vérificateurs de cache dans Cache).\nEn session, mémoire du processus LSASS, qui détient en clair les secrets des comptes connectés.",
+      // Deux listes plutôt qu'une, parce que ce magasin a deux états : ce qui dort dans la ruche
+      // SECURITY, et ce que le processus tient en mémoire. Le second groupe va du plus directement
+      // réutilisable au plus étroit, l'ordre dans lequel on les regarde.
+      holdGroups: [
         {
-          keyId: "pwd_machine",
-          label: "$MACHINE.ACC, le mot de passe du compte d'ordinateur",
-          note: "120 caractères générés par Windows, renouvelés tous les 30 jours : jamais saisis, donc jamais devinés.",
+          label: "Ce que les secrets LSA au repos contiennent",
+          items: [
+            {
+              keyId: "pwd_machine",
+              label: "Machine Account Password ($MACHINE.ACC)",
+              note: "le mot de passe du compte d'ordinateur, utilisé pour s'authentifier auprès du domaine Active Directory ; Windows le génère et le renouvelle tous les 30 jours.",
+            },
+            {
+              keyId: "dpapi_system",
+              label: "DPAPI_SYSTEM",
+              note: "le secret système utilisé par DPAPI pour protéger les données de la machine : master keys des services, clés privées de certificats machine, profils Wi-Fi.",
+            },
+            {
+              label: "Service Account Passwords (_SC_<nom du service>)",
+              note: "les mots de passe des comptes utilisés par certains services Windows, rangés en clair pour que le service puisse les rejouer à chaque démarrage.",
+            },
+            {
+              keyId: "dcc",
+              label: "Vérificateurs de [[ms_cached_logon|cache de domaine]] (NL$1 à NL$10)",
+              note: "un vérificateur par compte mémorisé, dérivé du NT hash et du nom d'utilisateur : il se casse hors ligne, mais ne se rejoue sur aucun protocole.",
+            },
+            {
+              keyId: "lsa_key",
+              label: "Clé des secrets LSA (PolEKList)",
+              note: "la clé qui chiffre tout ce qui précède, rangée sous la clé de démarrage : c'est elle que la situation « Secrets LSA au repos » descend niveau par niveau.",
+            },
+          ],
         },
         {
-          keyId: "dpapi_system",
-          label: "DPAPI_SYSTEM",
-          note: "2 × 20 octets qui tiennent lieu de mot de passe pour les master keys de la machine : services, certificats machine, profils Wi-Fi.",
-        },
-        {
-          label: "_SC_<nom du service>, mot de passe d'un service",
-          note: "en clair, pour un service configuré avec un compte de domaine : souvent un compte privilégié, et rien à casser.",
-        },
-        {
-          keyId: "dcc",
-          label: "Vérificateur de [[ms_cached_logon|cache de domaine]] (NL$1 à NL$10)",
-          note: "dix comptes au plus : il se casse hors ligne, mais ne se rejoue sur aucun protocole.",
-        },
-        {
-          keyId: "lsa_key",
-          label: "Clé des secrets LSA (PolEKList)",
-          note: "chiffrée sous le bootkey, exactement comme la clé de la SAM.",
-        },
-        {
-          keyId: "nt_alice",
-          label: "NT hash et clés Kerberos des sessions ouvertes",
-          note: "en mémoire de LSASS seulement : [[ms_lsa_protection|RunAsPPL]] et [[ms_cred_guard_how|Credential Guard]] changent la difficulté de la lecture, pas la nature du secret.",
+          label: "Ce que le processus LSASS contient",
+          items: [
+            {
+              keyId: "nt_alice",
+              label: "NT hash des comptes connectés",
+              note: "le secret le plus directement réutilisable : il s'authentifie en NTLM sans qu'on ait à casser un mot de passe ([[hackndo_pass_the_hash|Pass-the-Hash]]).",
+            },
+            {
+              keyId: "aes256_alice",
+              label: "Clés Kerberos des comptes connectés",
+              note: "dérivées du mot de passe, elles servent à demander un TGT sans le connaître : c'est l'Overpass-the-Hash.",
+            },
+            {
+              keyId: "sk_tgs",
+              label: "TGT des sessions ouvertes",
+              note: "le ticket qui ouvre le domaine, valable des heures ; volé, il se rejoue tel quel ([[hackndo_tickets|Pass-the-Ticket]]).",
+            },
+            {
+              keyId: "sk_svc",
+              label: "Tickets de service (TGS) des sessions ouvertes",
+              note: "des tickets déjà émis pour un service précis, rejouables eux aussi, avec la clé de session qui va avec.",
+            },
+          ],
         },
       ],
     },
@@ -183,7 +210,6 @@ export const SECRETS_MAP = {
       mode: "dpapi",
       name: "DPAPI",
       shape: "chest",
-      object: "Un coffre à trois serrures",
       pos: { x: 59, y: 35 },
       subtitle:
         "Ce que les applications confient à Windows quand elles veulent protéger une donnée : [[dpapi_wiki|DPAPI]] côté utilisateur.",
@@ -223,7 +249,6 @@ export const SECRETS_MAP = {
       mode: "ntds",
       name: "NTDS.dit",
       shape: "vault",
-      object: "Un coffre-fort de banque",
       chips: ["PEK"],
       pos: { x: 84, y: 58 },
       subtitle: "La base de l'annuaire : les secrets de tous les comptes du domaine, krbtgt compris.",

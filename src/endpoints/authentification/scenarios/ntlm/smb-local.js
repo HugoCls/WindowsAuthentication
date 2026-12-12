@@ -1,6 +1,5 @@
 // NTLM, Accès avec un compte local. P1 (§6, §7.2). Vérification locale dans la SAM, sans DC.
 import { challengeFromInput } from "../../../../shared/crypto/prng.js";
-import { DESL_NOTE } from "../../../../shared/model/glossary.js";
 
 import {
   lmowfV1,
@@ -172,7 +171,7 @@ export const scenarioNtlmSmbLocal = {
       envelopes: [{ key: keyId, label: "réponse", opened: false, fields: ["ServerChallenge"] }],
       keys: [keyId, "sbk"],
       compute: () => [
-        { label: responseLabel, bytes: ntResponse, keyId, note: variant === "ntlmv2" ? undefined : DESL_NOTE },
+        { label: responseLabel, bytes: ntResponse, keyId },
         { label: "SessionBaseKey", bytes: sessionBaseKey, keyId: "sbk" },
       ],
     });

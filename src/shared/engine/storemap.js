@@ -28,11 +28,11 @@ import { attachTooltip, COARSE_POINTER } from "./tooltip.js";
 export const STORE_SHAPES = ["drawers", "glass", "chest", "vault"];
 
 const NATURE_LABELS_MAP = {
-  symmetric: "symétrique",
-  private: "privée",
-  ephemeral: "éphémère",
-  password: "humaine",
-  stored: "stockée",
+  symmetric: "clé symétrique",
+  private: "clé privée",
+  ephemeral: "clé éphémère",
+  password: "mot de passe",
+  stored: "secret stocké",
 };
 
 function smapEl(tag, attrs = {}, children = []) {
@@ -181,7 +181,10 @@ function buildHoldItem(hold, accent) {
   li.appendChild(label);
   if (hold.outside) li.appendChild(smapEl("span", { class: "smap-hold-tag" }, [`ailleurs : ${hold.outside}`]));
   attachTooltip(li, () => ({
-    what: key ? `${key.name}, ${key.size}, clé ${NATURE_LABELS_MAP[key.nature] || key.nature}.` : hold.label,
+    // La nature vient en clair à côté du nom (« clé symétrique », « secret stocké ») : elle ne
+    // repose pas sur la couleur (§4.1), et un mot de passe ou un secret de la machine n'est pas
+    // annoncé comme une « clé » (retour du 12 décembre 2026 sur la ligne $MACHINE.ACC).
+    what: key ? `${key.name}, ${key.size}, ${NATURE_LABELS_MAP[key.nature] || key.nature}.` : hold.label,
     crypto: hold.note || "",
     storage: key && key.storage ? `Où elle est stockée : ${key.storage}` : "",
     why: key ? key.secret || "" : "",
@@ -206,7 +209,6 @@ function buildStorePanel(store, zone, opts, seen) {
   }
   const head = smapEl("div", { class: "smap-panel-head" });
   head.appendChild(smapEl("h2", { class: "smap-panel-title" }, [store.name]));
-  head.appendChild(smapEl("span", { class: "smap-shape-label" }, [store.object]));
   panel.appendChild(head);
 
   const subtitle = smapEl("p", { class: "smap-subtitle" });
@@ -229,11 +231,24 @@ function buildStorePanel(store, zone, opts, seen) {
     panel.appendChild(list);
   }
 
-  panel.appendChild(smapEl("h3", { class: "smap-heading" }, ["Ce qu'il contient"]));
-  const holds = smapEl("ul", { class: "smap-holds" });
+  // « Ce qu'il contient » se lit en une liste, ou en deux quand le magasin a deux états : au
+  // repos dans une ruche, et en mémoire dans un processus, le cas de LSA et LSASS (§17). Le
+  // scénario qui le déclare fournit alors `holdGroups`, chaque groupe avec son propre intitulé,
+  // qui remplace l'intitulé générique.
   const accent = opts.accentFor(store.mode);
-  for (const hold of store.holds || []) holds.appendChild(buildHoldItem(hold, accent));
-  panel.appendChild(holds);
+  if (store.holdGroups) {
+    for (const group of store.holdGroups) {
+      panel.appendChild(smapEl("h3", { class: "smap-heading" }, [group.label]));
+      const list = smapEl("ul", { class: "smap-holds" });
+      for (const hold of group.items || []) list.appendChild(buildHoldItem(hold, accent));
+      panel.appendChild(list);
+    }
+  } else {
+    panel.appendChild(smapEl("h3", { class: "smap-heading" }, ["Ce qu'il contient"]));
+    const holds = smapEl("ul", { class: "smap-holds" });
+    for (const hold of store.holds || []) holds.appendChild(buildHoldItem(hold, accent));
+    panel.appendChild(holds);
+  }
 
   const scenarios = opts.scenariosFor(store.mode) || [];
   if (scenarios.length) {
@@ -598,7 +613,6 @@ function buildOverlayItem(store, map, opts, seen) {
   const panel = smapEl("div", { class: "smap-panel" });
   const head = smapEl("div", { class: "smap-panel-head" });
   head.appendChild(smapEl("h2", { class: "smap-panel-title" }, [store.name]));
-  head.appendChild(smapEl("span", { class: "smap-shape-label" }, [store.object || ""]));
   panel.appendChild(head);
   const subtitle = smapEl("p", { class: "smap-subtitle" });
   subtitle.innerHTML = resolveLinks(store.subtitle, seen);
@@ -666,13 +680,29 @@ export function renderStoreMap(container, map, opts) {
   }
   container.appendChild(field);
 
+  // Les panneaux se calent une fois, avant tout survol. Sans cela, le premier survol d'un objet
+  // les déplaçait sous le pointeur : le CSS les place au centre de l'objet, `fitPanel` les ramène
+  // ensuite dans la scène, donc la ligne visée pouvait glisser hors du pointeur et son info-bulle
+  // disparaître aussitôt (seconde moitié de l'instabilité signalée le 12 décembre 2026). Les
+  // mesures se font panneau caché : `visibility: hidden` le garde dans le flux, donc mesurable.
+  const refitPanels = () => {
+    for (const item of container.querySelectorAll(".smap-item")) {
+      const panel = item.querySelector(".smap-panel");
+      if (panel) fitPanel(item, panel);
+    }
+  };
+  refitPanels();
+
   // La géométrie des routes est en pixels : elle se refait à chaque changement de taille de la
   // scène (fenêtre redimensionnée, barre du haut qui passe à la ligne). Le calcul est court,
   // cinq courbes, et c'est la seule façon de garder des courbes justes.
   if (laneObserver) laneObserver.disconnect();
   renderLanes(laneLayer, map, opts);
   if (typeof ResizeObserver !== "undefined") {
-    laneObserver = new ResizeObserver(() => renderLanes(laneLayer, map, opts));
+    laneObserver = new ResizeObserver(() => {
+      renderLanes(laneLayer, map, opts);
+      refitPanels();
+    });
     laneObserver.observe(container);
   }
 

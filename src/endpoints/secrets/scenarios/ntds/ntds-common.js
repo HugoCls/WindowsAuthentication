@@ -196,9 +196,9 @@ export function ntdsStepBootkeyDc(c, phase) {
     title: "Le bootkey du contrôleur",
     phase,
     phrase:
-      "Le bootkey du DC est dispersé en clair dans quatre noms de classe de sa ruche SYSTEM, comme sur n'importe quel poste.",
+      "Quatre sous-clés de la ruche SYSTEM cachent seize octets dans leurs noms de classe. Une permutation fixe les remet en ordre.",
     detail:
-      "Une seule clé de démarrage par machine, contrôleur de domaine compris, et elle scelle ici le PEK au lieu d'une clé de SAM. C'est elle la seconde pièce du dump hors ligne : elle ne vit pas dans NTDS.dit, donc une copie du seul fichier de base ne mène à rien.",
+      "Ce n'est pas de la cryptographie, c'est de l'obscurcissement : le [[syskey_wiki|bootkey]] est en clair dans la ruche, simplement dispersé entre JD, Skew1, GBG et Data, sous HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa, et une permutation fixe remet ces seize octets en ordre. Une seule clé de démarrage par machine, contrôleur de domaine compris, et elle scelle ici le PEK au lieu d'une clé de SAM : c'est la seconde pièce du dump hors ligne, celle qui ne vit pas dans NTDS.dit.",
     formula:
       "\\key{bootkey} = \\operatorname{descramble}(\\mathsf{JD} \\cat \\mathsf{Skew1} \\cat \\mathsf{GBG} \\cat \\mathsf{Data})",
     actors: ["system"],
@@ -256,7 +256,7 @@ export function ntdsStepPekUnderBootkey(c, phase) {
     phrase:
       "Deuxième niveau : le bootkey et le sel déchiffrent l'attribut pekList, qui rend le PEK du domaine.",
     detail:
-      "Compare la valeur obtenue à celle du premier calcul de cette situation : elles sont identiques, c'est la démonstration que le PEK est une donnée stockée et non un calcul à partir du bootkey. D'où le prérequis à deux pièces : une copie de NTDS.dit sans la ruche SYSTEM du DC est inexploitable, et inversement. Comme pekList en contient plusieurs, chaque attribut chiffré porte dans son en-tête l'index du PEK qui l'a chiffré : c'est lui qui dit lequel employer.",
+      "La valeur obtenue est identique à celle tirée au hasard plus haut : c'est la preuve que le PEK est une donnée stockée et non un calcul à partir du bootkey. D'où le prérequis à deux pièces : une copie de NTDS.dit sans la ruche SYSTEM du DC est inexploitable, et inversement. Comme pekList en contient plusieurs, chaque attribut chiffré porte dans son en-tête l'index du PEK qui l'a chiffré : c'est lui qui dit lequel employer.",
     formula: legacy
       ? "\\key{pek} = \\operatorname{RC4}^{-1}\\big(\\operatorname{MD5}(\\key{bootkey} \\cat \\mathsf{sel}^{\\times 1000}),\\ \\mathsf{PEK}_{\\text{chiffré}}\\big)"
       : "\\key{pek} = \\operatorname{AES\\text{-}CBC}^{-1}(\\key{bootkey},\\ \\mathrm{IV} = \\mathsf{sel},\\ \\mathsf{PEK}_{\\text{chiffré}})",

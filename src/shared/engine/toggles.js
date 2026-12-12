@@ -49,6 +49,10 @@ const TOGGLE_ICONS = {
   delegation: delegateIcon,
   comptesensible: shieldPersonIcon,
   transition: switchIcon,
+  // DPAPI de la machine (§15.3) : le contexte choisi pour DPAPI_SYSTEM, machine ou utilisateur de
+  // SYSTEM. Un aiguillage, d'où switchIcon, jamais affiché en même temps que l'interrupteur
+  // « Transition de protocole » qui l'emploie aussi (autre endpoint).
+  contexte: switchIcon,
   allowedtodelegateto: listIcon,
   rbcdattribut: tagIcon,
 };

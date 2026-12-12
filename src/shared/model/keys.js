@@ -402,6 +402,37 @@ export const KEY_REGISTRY = {
     secret: "Ne dérive d'aucun mot de passe : généré par Windows, il tient lieu de mot de passe pour les master keys de la machine.",
     storage: "dans la ruche SECURITY, parmi les secrets LSA (Policy\\Secrets\\DPAPI_SYSTEM), donc chiffrée sous la clé LSA.",
   },
+  // Les deux clés de la machine (ajoutées le 12 décembre 2026 avec la situation « Protection d'une
+  // donnée, côté machine ») : le pendant machine de dpapi_mk / dpapi_blob, dont la pré-clé vient de
+  // DPAPI_SYSTEM au lieu d'un mot de passe.
+  dpapi_mk_machine: {
+    name: "Master key DPAPI de la machine",
+    family: "machine",
+    nature: "symmetric",
+    light: "#0B5C6E",
+    dark: "#8FE3F2",
+    size: "64 o",
+    latex: "\\mathit{MK}_{\\text{machine}}",
+    tag: "MK_machine",
+    origin: "aléatoire, scellée sous DPAPI_SYSTEM",
+    fromSecret: "aléatoire, scellée (DPAPI_SYSTEM)",
+    secret: "Tirée au hasard par DPAPI pour la machine, pas calculée depuis un mot de passe (il n'y en a pas) : DPAPI_SYSTEM tient lieu de pré-clé pour la sceller et la rouvrir.",
+    storage: "dans le dossier Protect de la machine (S-1-5-18), chiffrée sous DPAPI_SYSTEM, donc sous la clé LSA ; deux ruches, SECURITY et SYSTEM, la rouvrent.",
+  },
+  dpapi_blob_machine: {
+    name: "Clé d'un blob DPAPI de la machine",
+    family: "machine",
+    nature: "ephemeral",
+    light: "#3E90A6",
+    dark: "#C2F1FA",
+    size: "32 o",
+    latex: "K^{\\text{blob}}_{\\text{machine}}",
+    tag: "K_blob_machine",
+    origin: "HMAC-SHA512(master key de la machine, sel du blob)",
+    fromSecret: "de la master key",
+    secret: "Dérivée de la master key de la machine et du sel du blob : une clé différente pour chaque donnée que la machine protège.",
+    storage: "jamais stockée, recalculée à chaque ouverture depuis la master key de la machine et le sel écrit en clair dans le blob.",
+  },
   pwd_machine: {
     name: "Mot de passe du compte machine",
     family: "machine",

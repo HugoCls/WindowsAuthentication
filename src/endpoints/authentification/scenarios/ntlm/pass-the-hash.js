@@ -2,7 +2,6 @@
 import { hmacMd5 } from "../../../../shared/crypto/hmac.js";
 import { utf16leToBytes } from "../../../../shared/crypto/bytes.js";
 import { challengeFromInput } from "../../../../shared/crypto/prng.js";
-import { DESL_NOTE } from "../../../../shared/model/glossary.js";
 
 import {
   ntHash,
@@ -154,8 +153,8 @@ export const scenarioNtlmPassTheHash = {
       keys: [keyId, "sbk"],
       compute: () =>
         [
-          { label: "NtChallengeResponse", bytes: ntResponse, keyId, note: variant === "ntlmv1" ? DESL_NOTE : undefined },
-          lmResponse ? { label: "LmChallengeResponse", bytes: lmResponse, keyId, note: variant === "ntlmv1" ? DESL_NOTE : undefined } : null,
+          { label: "NtChallengeResponse", bytes: ntResponse, keyId },
+          lmResponse ? { label: "LmChallengeResponse", bytes: lmResponse, keyId } : null,
           { label: "SessionBaseKey", bytes: sessionBaseKey, keyId: "sbk" },
         ].filter(Boolean),
     });

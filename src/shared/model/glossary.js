@@ -85,12 +85,6 @@ export const GLOSSARY = {
   },
 };
 
-// Note affichée au survol de la réponse calculée, dans les trois situations NTLM qui emploient
-// DESL (variantes LM, NTLMv1 et NTLMv1-ESS). Mise ici plutôt que recopiée dans chaque scénario :
-// c'est la même fonction, donc la même explication (§5.19).
-export const DESL_NOTE =
-  "DESL (« DES Long », MS-NLMP §6) : les 16 octets de la clé sont découpés en trois clés DES de 7 octets, la troisième n'a que 2 octets utiles, complétée de 5 octets nuls, qui chiffrent chacune le même bloc de 8 octets. Sortie : 24 octets.";
-
 // Note affichée au survol des valeurs de la situation SAM : « F » et « V » apparaissaient dans
 // les formules, les enveloppes et les valeurs calculées sans être expliqués nulle part (retour
 // utilisateur du 5 décembre 2026). Ce ne sont pas des sigles, mais les noms de deux valeurs du

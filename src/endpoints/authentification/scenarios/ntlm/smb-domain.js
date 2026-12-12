@@ -4,7 +4,6 @@ import { concatBytes, u32le, utf8ToBytes } from "../../../../shared/crypto/bytes
 import { hmacMd5 } from "../../../../shared/crypto/hmac.js";
 import { md5 } from "../../../../shared/crypto/md5.js";
 import { challengeFromInput } from "../../../../shared/crypto/prng.js";
-import { DESL_NOTE } from "../../../../shared/model/glossary.js";
 
 import {
   computeMic,
@@ -179,7 +178,7 @@ export const scenarioNtlmSmbDomain = {
       phrase = "Le client répond avec l'ancien algorithme LM, basé sur DES et un mot de passe tronqué à 14 caractères OEM.";
       formula = "\\mathsf{LmChallengeResponse} = \\operatorname{DESL}(\\key{lm_alice},\\ \\mathsf{ServerChallenge})";
       detail =
-        "Le mot de passe est majusculé puis coupé en deux blocs de 7 octets, chacun étendu en clé [[des|DES]] : deux moitiés de 7 caractères se cassent indépendamment, bien plus vite qu'un mot de passe entier. La réponse passe ensuite par DESL, la même fonction que NTLMv1 (survole la valeur calculée).";
+        "Le mot de passe est majusculé puis coupé en deux blocs de 7 octets, chacun étendu en clé [[des|DES]] : deux moitiés de 7 caractères se cassent indépendamment, bien plus vite qu'un mot de passe entier. La réponse passe ensuite par DESL, la même fonction que NTLMv1.";
     } else if (variant === "ntlmv1") {
       ntResponse = ntlmV1Response(nt, serverChallenge);
       lmResponse = lmV1Response(lmowfV1(password), serverChallenge);
@@ -247,9 +246,6 @@ export const scenarioNtlmSmbDomain = {
                 label: "NtChallengeResponse",
                 bytes: ntResponse,
                 keyId: variant === "ntlmv2" ? "ntowfv2_alice" : "nt_alice",
-                // Variantes NTLMv1 et NTLMv1-ESS : la réponse sort de DESL, dont le détail est
-                // rappelé ici au survol de la valeur (§5.19).
-                note: variant === "ntlmv2" ? undefined : DESL_NOTE,
               }
             : { label: "NtChallengeResponse (vide en LM pur)", bytes: new Uint8Array(0), note: "En LM pur, ce champ de l'AUTHENTICATE ne porte rien : seule la réponse LM est envoyée." },
           {
@@ -258,7 +254,7 @@ export const scenarioNtlmSmbDomain = {
             // En NTLMv2, cette réponse est calculée avec NTOWFv2 (LMOWFv2 = NTOWFv2) et non avec
             // le LM hash : elle porte donc la couleur de NTOWFv2 (§4.1).
             keyId: variant === "ntlmv2" ? "ntowfv2_alice" : "lm_alice",
-            note: variant === "ntlmv2" ? "HMAC-MD5(NTOWFv2, défi serveur ‖ défi client) ‖ défi client : le LM hash n'intervient pas." : DESL_NOTE,
+            note: variant === "ntlmv2" ? "HMAC-MD5(NTOWFv2, défi serveur ‖ défi client) ‖ défi client : le LM hash n'intervient pas." : undefined,
           },
           { label: "SessionBaseKey", bytes: sessionBaseKey, keyId: "sbk" },
         ].filter(Boolean),
@@ -399,7 +395,7 @@ export const scenarioNtlmSmbDomain = {
         phase: "Sécurité de session",
         phrase: "Chaque message SMB est signé avec une clé dérivée de la clé de session : un relais vers ce serveur échoue.",
         detail:
-          "Un attaquant qui relaie les 3 messages NTLM vers ce serveur peut obtenir une session authentifiée, mais pas ExportedSessionKey : il ne peut donc pas signer les requêtes SMB suivantes, et le serveur les rejette. Le calcul exact (HMAC-MD5 avec SignKey) n'est montré ici qu'en NTLMv2, seule variante où SignKey est dérivée dans ce scénario.",
+          "Un attaquant qui relaie les 3 messages NTLM vers ce serveur peut obtenir une session authentifiée, mais pas ExportedSessionKey : il ne peut donc pas signer les requêtes SMB suivantes, et le serveur les rejette. Le détail exact (HMAC-MD5 avec SignKey) n'apparaît qu'en NTLMv2, seule variante où SignKey est dérivée dans ce scénario.",
         formula: null,
         actors: ["ws01", "srv01"],
         message: null,

@@ -171,7 +171,7 @@ export const scenarioSamStockageLocal = {
       phrase:
         "Quatre sous-clés de la ruche SYSTEM cachent seize octets dans leurs noms de classe. Une permutation fixe les remet en ordre.",
       detail:
-        "Ce n'est pas de la cryptographie, c'est de l'obscurcissement : le [[syskey_wiki|bootkey]] est en clair dans la ruche, simplement dispersé entre JD, Skew1, GBG et Data, sous HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa. Compare les deux valeurs calculées : ce sont les mêmes octets, dans un autre ordre. Qui lit cette ruche obtient donc le bootkey sans rien casser.",
+        "Ce n'est pas de la cryptographie, c'est de l'obscurcissement : le [[syskey_wiki|bootkey]] est en clair dans la ruche, simplement dispersé entre JD, Skew1, GBG et Data, sous HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa, et une permutation fixe remet ces seize octets en ordre. Qui lit cette ruche obtient donc le bootkey sans rien casser.",
       formula:
         "\\key{bootkey} = \\operatorname{descramble}(\\mathsf{JD} \\cat \\mathsf{Skew1} \\cat \\mathsf{GBG} \\cat \\mathsf{Data})",
       actors: ["system"],
@@ -191,7 +191,7 @@ export const scenarioSamStockageLocal = {
         ? "Le bootkey et un sel de la ruche scellent la clé de la SAM en RC4, avec sa somme de contrôle, dans la valeur F."
         : "Le bootkey scelle la clé de la SAM en AES-128-CBC dans la valeur F, le sel de la ruche servant d'IV.",
       detail: legacy
-        ? "Q et N sont deux chaînes constantes du code de Windows, publiques et sans rôle secret (survole la valeur pour les lire). La somme de contrôle, elle aussi en MD5, dit si on a déchiffré avec le bon bootkey : c'est le signal qu'un outil d'analyse utilise pour vérifier qu'il a la bonne paire de ruches. Noter le sens de la relation : le bootkey SCELLE cette clé, il ne la produit pas."
+        ? "Q et N sont deux chaînes constantes du code de Windows, publiques et sans rôle secret. La somme de contrôle, elle aussi en MD5, dit si on a déchiffré avec le bon bootkey : c'est le signal qu'un outil d'analyse utilise pour vérifier qu'il a la bonne paire de ruches. Noter le sens de la relation : le bootkey SCELLE cette clé, il ne la produit pas."
         : "Depuis Windows 10 1607 et Server 2016, c'est de l'AES-128-CBC. Le changement n'ajoute aucun secret : le bootkey reste lisible dans la ruche SYSTEM. Noter le sens de la relation : le bootkey SCELLE cette clé, il ne la produit pas, c'est pourquoi il faut à la fois la valeur F de la SAM et la ruche SYSTEM pour la retrouver.",
       formula: legacy
         ? "\\mathsf{F} \\ni \\operatorname{RC4}\\big(\\operatorname{MD5}(\\mathsf{sel} \\cat \\mathsf{Q} \\cat \\key{bootkey} \\cat \\mathsf{N}),\\ \\key{store_key_sam} \\cat \\mathsf{checksum}\\big)"

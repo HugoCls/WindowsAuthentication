@@ -118,6 +118,7 @@ const ENDPOINT_JS = {
     "endpoints/secrets/scenarios/lsa/secrets-lsa.js",
     "endpoints/secrets/scenarios/lsa/cache-domaine.js",
     "endpoints/secrets/scenarios/dpapi/master-key.js",
+    "endpoints/secrets/scenarios/dpapi/system-keys.js",
     "endpoints/secrets/scenarios/ntds/ntds-common.js",
     "endpoints/secrets/scenarios/ntds/ntds-file.js",
     "endpoints/secrets/scenarios/ntds/ntds-dcsync.js",

@@ -37,6 +37,14 @@ export function dpapiUserPreKey(password) {
   return sha1(utf16leToBytes(password));
 }
 
+// Machine : la pré-clé n'est pas à calculer, elle est déjà là. Le secret LSA DPAPI_SYSTEM
+// contient deux blocs de 20 octets, la taille d'un SHA-1, donc d'une pré-clé : le premier pour le
+// contexte machine, le second pour le contexte utilisateur de SYSTEM (§15.2). Aucun hachage ne
+// s'applique, ils prennent directement la place du SHA-1 du mot de passe d'un utilisateur.
+export function dpapiSystemPreKeys(systemSecret) {
+  return { machine: systemSecret.slice(0, 20), user: systemSecret.slice(20, 40) };
+}
+
 // Puis le SID du propriétaire entre dans la dérivation, par un HMAC-SHA1 (étape ajoutée le
 // 11 décembre 2026 : elle manquait, et c'est elle qui explique pourquoi il faut connaître le SID
 // pour ouvrir une master key, et pourquoi deux comptes de même mot de passe n'ont pas la même
