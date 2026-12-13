@@ -620,6 +620,16 @@
   color: var(--ink-2);
   font-style: italic;
 }
+/* Complément court en bout de ligne (§24) : les méthodes de lecture de LSASS disent ainsi ce
+   qu'elles produisent, sans alourdir le libellé. Même discrétion que l'étiquette « ailleurs ». */
+.smap-hold-hint {
+  flex: none;
+  font-size: var(--size-note);
+  color: var(--ink-2);
+}
+.smap-hold-hint::before {
+  content: " · ";
+}
 .smap-hold.dimmed {
   opacity: 0.35;
 }

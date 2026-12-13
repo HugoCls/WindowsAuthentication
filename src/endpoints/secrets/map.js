@@ -203,6 +203,44 @@ export const SECRETS_MAP = {
             },
           ],
         },
+        // Troisième liste, ni un secret ni un état : les façons d'atteindre ce que les deux
+        // premières décrivent. L'entrée d'un magasin devient le sommaire de sa lecture, et les
+        // mécanismes sont détaillés dans la matrice « Par où on lit la mémoire » (§19, §24).
+        {
+          label: "Comment on le lit",
+          items: [
+            {
+              label: "Minidump",
+              hint: "un fichier écrit, lu hors ligne",
+              note: "l'API MiniDumpWriteDump recopie l'espace mémoire de LSASS dans un fichier, sans rien comprendre à ce qu'il contient. C'est la voie des outils déjà présents ou signés : le Gestionnaire des tâches, ProcDump, l'export interne de comsvcs.dll. Ce qu'un contrôle voit, c'est l'ouverture du handle, pas la lecture.",
+            },
+            {
+              label: "Lecture directe",
+              hint: "rien sur le disque",
+              note: "ouvrir LSASS avec le droit de débogage et parcourir ses structures en mémoire, comme le fait mimikatz, sans jamais écrire : il n'y a donc rien à retrouver après coup sur le disque.",
+            },
+            {
+              label: "Pilote noyau",
+              hint: "passe RunAsPPL",
+              note: "un pilote signé lit la mémoire du noyau et retire la protection du processus : c'est la voie qui contourne RunAsPPL. C'est aussi celle qu'un démarrage qui n'accepte que des pilotes conformes ferme.",
+            },
+            {
+              label: "Un processus signé écrit",
+              hint: "contourne RunAsPPL",
+              note: "on fait écrire le dump par un binaire Microsoft que Windows protège lui-même : il détient un droit que l'appelant n'a pas. Le dump existe donc, mais il vient d'un autre signataire que l'outil.",
+            },
+            {
+              label: "À distance",
+              hint: "rien à exécuter localement",
+              note: "le dump est écrit sur la machine cible par WMI, SMB ou un service, puis rapatrié, ou lu par un canal nommé. Il faut un compte administrateur distant, mais rien n'est déposé ni exécuté localement ([[hackndo_lsass|dump à distance]]).",
+            },
+            {
+              label: "Par le mécanisme de crash",
+              hint: "Windows écrit le dump",
+              note: "une clé de registre fait écrire un dump complet du processus par le service de rapport d'erreurs quand celui-ci s'arrête : c'est Windows qui écrit, pas un outil.",
+            },
+          ],
+        },
       ],
     },
 

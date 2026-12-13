@@ -179,6 +179,9 @@ function buildHoldItem(hold, accent) {
   // ligne de liste, et un lien souligné en pointillé y ferait un second niveau de lecture.
   label.textContent = hold.label.replace(/\[\[[a-z0-9_]+\|([^\]]+)\]\]/g, "$1");
   li.appendChild(label);
+  // Un complément court en bout de ligne, pour les listes qui ne sont pas faites de clés : les
+  // méthodes de lecture de LSASS disent en trois mots ce qu'elles produisent (§24).
+  if (hold.hint) li.appendChild(smapEl("span", { class: "smap-hold-hint" }, [hold.hint]));
   if (hold.outside) li.appendChild(smapEl("span", { class: "smap-hold-tag" }, [`ailleurs : ${hold.outside}`]));
   attachTooltip(li, () => ({
     // La nature vient en clair à côté du nom (« clé symétrique », « secret stocké ») : elle ne

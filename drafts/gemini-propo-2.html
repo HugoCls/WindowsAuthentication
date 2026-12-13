@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Proposition 2 - Cartographie des Attaques & Périmètres</title>
+  <style>
+    :root {
+      --bg: #FAFBFC;
+      --surface: #FFFFFF;
+      --ink: #1C2128;
+      --ink-sub: #5B6470;
+      --line: #D8DDE3;
+      --brand: #0969DA;
+      --accent-mem: #0969DA;
+      --accent-id: #1a7f37;
+      --accent-disk: #9a6700;
+      --pass-bg: #dafbe1;
+      --pass-fg: #1a7f37;
+      --fail-bg: #ffebe9;
+      --fail-fg: #cf222e;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .wrapper {
+      width: 1232px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* Page Header */
+    .top-header {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .header-left h1 {
+      margin: 0 0 4px 0;
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--ink);
+      letter-spacing: -0.5px;
+    }
+    .header-left p {
+      margin: 0;
+      color: var(--ink-sub);
+      font-size: 14px;
+    }
+
+    .layer-container {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+    }
+
+    .layer-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 12px;
+      border-bottom: 2px solid var(--bg);
+    }
+    .layer-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: rgba(9, 105, 218, 0.1);
+      color: var(--brand);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .layer-title { font-size: 18px; font-weight: 700; color: var(--ink); }
+
+    /* Grid layout */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    /* Modern Protection Card */
+    .card {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .card-top h3 {
+      margin: 0 0 6px 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .card-top p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--ink-sub);
+    }
+
+    /* Attack Vector Box */
+    .vectors-box {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .vector-item {
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #fff;
+      border: 1px solid var(--line);
+    }
+    .vector-item.blocked { border-left: 4px solid var(--pass-fg); }
+    .vector-item.open { border-left: 4px solid var(--fail-fg); }
+
+    .vec-text { font-weight: 600; display: flex; align-items: center; gap: 6px; }
+    .vec-blocked { color: var(--pass-fg); }
+    .vec-open { color: var(--fail-fg); }
+
+    .tag-key {
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #f3f4f6;
+      color: #0969DA;
+      border: 1px solid #d0d7de;
+    }
+
+    /* Matrix Styling */
+    .matrix-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 24px;
+    }
+    .matrix-title {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 16px;
+      color: var(--ink);
+    }
+
+    .m-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+    .m-table th, .m-table td {
+      padding: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .m-table th {
+      font-size: 12px;
+      text-transform: uppercase;
+      color: var(--ink-sub);
+      background: var(--bg);
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .chip-pass { background: var(--pass-bg); color: var(--pass-fg); }
+    .chip-fail { background: var(--fail-bg); color: var(--fail-fg); }
+    .chip-none { color: #8c959f; font-size: 12px; }
+  </style>
+</head>
+<body>
+
+<div class="wrapper">
+  <!-- Header -->
+  <header class="top-header">
+    <div class="header-left">
+      <h1>Cartographie des Protections</h1>
+      <p>Analyse des vecteurs d'attaque neutralisés et exposés par composant</p>
+    </div>
+  </header>
+
+  <!-- Layer 1: Mémoire -->
+  <section class="layer-container">
+    <div class="layer-header">
+      <div class="layer-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+      </div>
+      <div class="layer-title">Couche 1 : Protection Mémoire (LSASS)</div>
+    </div>
+
+    <div class="grid-3">
+      <!-- RunAsPPL -->
+      <div class="card">
+        <div class="card-top">
+          <h3>RunAsPPL</h3>
+          <p>Isolation du processus LSASS via le modèle PPL (Protected Process Light).</p>
+        </div>
+
+        <div class="vectors-box">
+          <div class="vector-item blocked">
+            <span class="vec-text vec-blocked">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              Dump utilisateur (Mimikatz, Procdump)
+            </span>
+            <span class="tag-key">NT_alice</span>
+          </div>
+          <div class="vector-item blocked">
+            <span class="vec-text vec-blocked">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              Dump DLL comsvcs
+            </span>
+            <span class="tag-key">NT_alice</span>
+          </div>
+          <div class="vector-item open">
+            <span class="vec-text vec-open">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              Pilote noyau signé
+            </span>
+            <span class="tag-key">K_LSA</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Credential Guard -->
+      <div class="card">
+        <div class="card-top">
+          <h3>Credential Guard</h3>
+          <p>Exclusion des secrets d'authentification vers un conteneur VBS isolé.</p>
+        </div>
+
+        <div class="vectors-box">
+          <div class="vector-item blocked">
+            <span class="vec-text vec-blocked">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              Extraction NT Hash en mémoire
+            </span>
+            <span class="tag-key">NT_alice</span>
+          </div>
+          <div class="vector-item blocked">
+            <span class="vec-text vec-blocked">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              Clés Kerberos de session
+            </span>
+            <span class="tag-key">K_alice</span>
+          </div>
+          <div class="vector-item open">
+            <span class="vec-text vec-open">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              Secrets LSA du disque
+            </span>
+            <span class="tag-key">K_LSA</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ASR -->
+      <div class="card">
+        <div class="card-top">
+          <h3>Règle ASR LSASS</h3>
+          <p>Filtre Defender bloquant la création de handles d'accès sur le processus.</p>
+        </div>
+
+        <div class="vectors-box">
+          <div class="vector-item blocked">
+            <span class="vec-text vec-blocked">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              Ouverture de handle utilisateur
+            </span>
+            <span class="tag-key">NT_alice</span>
+          </div>
+          <div class="vector-item open">
+            <span class="vec-text vec-open">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              Contournement structurel
+            </span>
+            <span class="tag-key">NT_alice</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Matrix section -->
+  <section class="matrix-card">
+    <div class="matrix-title">Matrice de Couverture Défensive</div>
+    <table class="m-table">
+      <thead>
+        <tr>
+          <th>Mécanisme</th>
+          <th>LSASS Mémoire</th>
+          <th>SAM</th>
+          <th>Secrets LSA</th>
+          <th>Cache Domaine</th>
+          <th>DPAPI</th>
+          <th>NTDS.dit</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>RunAsPPL</strong></td>
+          <td><span class="chip chip-pass"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> Protégé</span></td>
+          <td><span class="chip-none">—</span></td>
+          <td><span class="chip-none">—</span></td>
+          <td><span class="chip-none">—</span></td>
+          <td><span class="chip-none">—</span></td>
+          <td><span class="chip-none">—</span></td>
+        </tr>
+        <tr>
+          <td><strong>Credential Guard</strong></td>
+          <td><span class="chip chip-pass"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> Protégé</span></td>
+          <td><span class="chip-none">—</span></td>
+          <td><span class="chip-none">—</span></td>
+          <td><span class="chip-none">—</span></td>
+          <td><span class="chip-none">—</span></td>
+          <td><span class="chip-none">—</span></td>
+        </tr>
+        <tr>
+          <td><strong>Protected Users</strong></td>
+          <td><span class="chip-none">—</span></td>
+          <td><span class="chip-none">—</span></td>
+          <td><span class="chip-none">—</span></td>
+          <td><span class="chip chip-pass"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> Protégé</span></td>
+          <td><span class="chip-none">—</span></td>
+          <td><span class="chip-none">—</span></td>
+        </tr>
+        <tr>
+          <td><strong>BitLocker (Hors-ligne)</strong></td>
+          <td><span class="chip-none">—</span></td>
+          <td><span class="chip chip-pass"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> Protégé</span></td>
+          <td><span class="chip chip-pass"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> Protégé</span></td>
+          <td><span class="chip chip-pass"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> Protégé</span></td>
+          <td><span class="chip chip-pass"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> Protégé</span></td>
+          <td><span class="chip chip-pass"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> Protégé</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</div>
+
+</body>
+</html>

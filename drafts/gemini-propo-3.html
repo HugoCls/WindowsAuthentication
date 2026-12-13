@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Proposition 3 - Executive Compare Dashboard</title>
+  <style>
+    :root {
+      --bg: #0F172A;
+      --card-bg: #1E293B;
+      --card-inner: #0F172A;
+      --text: #F8FAFC;
+      --text-muted: #94A3B8;
+      --border: #334155;
+      --indigo: #6366F1;
+      --cyan: #06B6D4;
+      --emerald: #10B981;
+      --rose: #F43F5E;
+      --amber: #F59E0B;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .app {
+      width: 1232px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* Executive Hero Header */
+    .hero-panel {
+      background: linear-gradient(135deg, #1E293B 0%, #0F172A 100%);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .hero-title h1 {
+      margin: 0 0 6px 0;
+      font-size: 28px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #38BDF8, #818CF8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero-title p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    .kpi-row {
+      display: flex;
+      gap: 16px;
+    }
+    .kpi-box {
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--border);
+      padding: 12px 20px;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 110px;
+    }
+    .kpi-val { font-size: 20px; font-weight: 800; color: var(--cyan); }
+    .kpi-lbl { font-size: 11px; color: var(--text-muted); text-transform: uppercase; margin-top: 2px; }
+
+    /* Section layout */
+    .section-block {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+    }
+    .sec-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 20px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      color: var(--cyan);
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .cards-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .compare-card {
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card-head-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #FFF;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .impact-meter {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .meter-dots {
+      display: flex;
+      gap: 3px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
+    .dot.active { background: var(--cyan); }
+
+    /* Split Shield Block */
+    .split-view {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .side-block {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+    }
+    .side-block.pass {
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.25);
+    }
+    .side-block.fail {
+      background: rgba(244, 63, 94, 0.1);
+      border: 1px solid rgba(244, 63, 94, 0.25);
+    }
+
+    .side-title {
+      font-weight: 700;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .pass .side-title { color: var(--emerald); }
+    .fail .side-title { color: var(--rose); }
+
+    .vector-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .vector-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--text);
+    }
+
+    .key-badge {
+      font-family: ui-monospace, monospace;
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(255,255,255,0.06);
+      color: #38BDF8;
+      border: 1px solid rgba(56, 189, 248, 0.2);
+    }
+
+    /* Executive Matrix Table */
+    .exec-matrix {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+    }
+    .exec-matrix th, .exec-matrix td {
+      padding: 12px;
+      text-align: center;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .exec-matrix th {
+      background: var(--card-inner);
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 11px;
+      text-transform: uppercase;
+    }
+    .exec-matrix td:first-child {
+      text-align: left;
+      font-weight: 700;
+    }
+
+    .badge-pass {
+      padding: 3px 10px;
+      border-radius: 20px;
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--emerald);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .badge-none {
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="app">
+  <!-- Hero -->
+  <div class="hero-panel">
+    <div class="hero-title">
+      <h1>Tableau de Bord des Protections</h1>
+      <p>Synthèse exécutive des barrières défensives Windows</p>
+    </div>
+    <div class="kpi-row">
+      <div class="kpi-box">
+        <span class="kpi-val">66%</span>
+        <span class="kpi-lbl">LSASS Protégé</span>
+      </div>
+      <div class="kpi-box">
+        <span class="kpi-val">100%</span>
+        <span class="kpi-lbl">BitLocker A Froid</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Section Mémoire -->
+  <div class="section-block">
+    <div class="sec-head">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      <span>Zone 1 : Mémoire & Sessions LSASS</span>
+    </div>
+
+    <div class="cards-row">
+      <!-- RunAsPPL -->
+      <div class="compare-card">
+        <div class="card-head-title">
+          <span>RunAsPPL</span>
+          <div class="impact-meter">
+            <span>Efficacité</span>
+            <div class="meter-dots">
+              <div class="dot active"></div>
+              <div class="dot active"></div>
+              <div class="dot"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="split-view">
+          <div class="side-block pass">
+            <div class="side-title">
+              <span>Vecteurs Neutralisés</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+            </div>
+            <ul class="vector-list">
+              <li><span>Mimikatz & Procdump</span> <span class="key-badge">NT_alice</span></li>
+              <li><span>Dump DLL comsvcs</span> <span class="key-badge">NT_alice</span></li>
+            </ul>
+          </div>
+
+          <div class="side-block fail">
+            <div class="side-title">
+              <span>Vecteurs Vulnérables</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </div>
+            <ul class="vector-list">
+              <li><span>Pilote noyau signé (BYOVD)</span> <span class="key-badge">K_LSA</span></li>
+              <li><span>Lecture directe sur disque</span> <span class="key-badge">bootkey</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Credential Guard -->
+      <div class="compare-card">
+        <div class="card-head-title">
+          <span>Credential Guard</span>
+          <div class="impact-meter">
+            <span>Efficacité</span>
+            <div class="meter-dots">
+              <div class="dot active"></div>
+              <div class="dot active"></div>
+              <div class="dot active"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="split-view">
+          <div class="side-block pass">
+            <div class="side-title">
+              <span>Vecteurs Neutralisés</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+            </div>
+            <ul class="vector-list">
+              <li><span>Extraction NT Hash</span> <span class="key-badge">NT_alice</span></li>
+              <li><span>Clés Kerberos session</span> <span class="key-badge">K_alice</span></li>
+            </ul>
+          </div>
+
+          <div class="side-block fail">
+            <div class="side-title">
+              <span>Vecteurs Vulnérables</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </div>
+            <ul class="vector-list">
+              <li><span>Ruches LSA sur disque</span> <span class="key-badge">K_LSA</span></li>
+              <li><span>Cache domaine (DCC2)</span> <span class="key-badge">DCC2</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- ASR -->
+      <div class="compare-card">
+        <div class="card-head-title">
+          <span>Règle ASR LSASS</span>
+          <div class="impact-meter">
+            <span>Efficacité</span>
+            <div class="meter-dots">
+              <div class="dot active"></div>
+              <div class="dot"></div>
+              <div class="dot"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="split-view">
+          <div class="side-block pass">
+            <div class="side-title">
+              <span>Vecteurs Neutralisés</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+            </div>
+            <ul class="vector-list">
+              <li><span>Ouverture de handle direct</span> <span class="key-badge">NT_alice</span></li>
+            </ul>
+          </div>
+
+          <div class="side-block fail">
+            <div class="side-title">
+              <span>Vecteurs Vulnérables</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </div>
+            <ul class="vector-list">
+              <li><span>Rien structurellement</span> <span class="key-badge">NT_alice</span></li>
+              <li><span>Fichiers de ruche au repos</span> <span class="key-badge">K_LSA</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Executive Matrix -->
+  <div class="section-block">
+    <div class="sec-head">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+      <span>Matrice Exécutive des Protections</span>
+    </div>
+
+    <table class="exec-matrix">
+      <thead>
+        <tr>
+          <th>Mécanisme</th>
+          <th>Mémoire LSASS</th>
+          <th>SAM</th>
+          <th>Secrets LSA</th>
+          <th>Cache Domaine</th>
+          <th>DPAPI</th>
+          <th>NTDS.dit</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>RunAsPPL</td>
+          <td><span class="badge-pass">Protégé</span></td>
+          <td><span class="badge-none">—</span></td>
+          <td><span class="badge-none">—</span></td>
+          <td><span class="badge-none">—</span></td>
+          <td><span class="badge-none">—</span></td>
+          <td><span class="badge-none">—</span></td>
+        </tr>
+        <tr>
+          <td>Credential Guard</td>
+          <td><span class="badge-pass">Protégé</span></td>
+          <td><span class="badge-none">—</span></td>
+          <td><span class="badge-none">—</span></td>
+          <td><span class="badge-none">—</span></td>
+          <td><span class="badge-none">—</span></td>
+          <td><span class="badge-none">—</span></td>
+        </tr>
+        <tr>
+          <td>Protected Users</td>
+          <td><span class="badge-none">—</span></td>
+          <td><span class="badge-none">—</span></td>
+          <td><span class="badge-none">—</span></td>
+          <td><span class="badge-pass">Protégé</span></td>
+          <td><span class="badge-none">—</span></td>
+          <td><span class="badge-none">—</span></td>
+        </tr>
+        <tr>
+          <td>BitLocker (Hors-ligne)</td>
+          <td><span class="badge-none">—</span></td>
+          <td><span class="badge-pass">Protégé</span></td>
+          <td><span class="badge-pass">Protégé</span></td>
+          <td><span class="badge-pass">Protégé</span></td>
+          <td><span class="badge-pass">Protégé</span></td>
+          <td><span class="badge-pass">Protégé</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+</body>
+</html>

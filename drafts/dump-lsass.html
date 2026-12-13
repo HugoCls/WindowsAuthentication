@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Drafts — Comment on lit LSASS</title>
+<style>
+  @font-face{font-family:"AHN";src:url("../vendor/fonts/AtkinsonHyperlegibleNext.woff2") format("woff2");font-weight:400}
+  @font-face{font-family:"AHN";src:url("../vendor/fonts/AtkinsonHyperlegibleNext.woff2") format("woff2");font-weight:600}
+  @font-face{font-family:"AHM";src:url("../vendor/fonts/AtkinsonHyperlegibleMono.woff2") format("woff2");font-weight:400}
+  :root{
+    --bg:#FAFBFC; --surface:#F0F2F5; --ink:#1C2128; --ink-2:#5B6470; --line:#D8DDE3;
+    --lsa:#6D28D9; --sam:#0891B2; --dpapi:#0F766E; --ntds:#CF222E; --prot:#8A5A00;
+    --machine:#0891B2; --alice:#1F6FEB;
+    --nt:#1F6FEB; --aes:#0077B6; --tgt:#B7791F; --svc:#8250DF; --lsakey:#0891B2; --boot:#0E7490;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#e9ecef;color:var(--ink);font:15px/1.5 "AHN",system-ui,sans-serif}
+  .wrap{max-width:1200px;margin:0 auto;padding:26px 22px 90px}
+  h1{font-size:23px;margin:0 0 6px}
+  .sub{color:var(--ink-2);margin:0 0 8px}
+  .note{background:#fff;border:1px solid var(--line);border-left:3px solid var(--prot);border-radius:10px;padding:10px 14px;margin:0 0 26px;font-size:13px;color:var(--ink-2)}
+  .prop{background:#fff;border:1px solid var(--line);border-radius:14px;margin:0 0 26px;overflow:hidden}
+  .prop > header{padding:13px 18px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  .prop h2{margin:0;font-size:16px}
+  .prop .where{font-size:13px;color:var(--ink-2)}
+  .prop .why{padding:10px 18px;font-size:13px;color:var(--ink-2);border-bottom:1px solid var(--line);background:var(--bg)}
+  .prop .body{padding:18px}
+
+  /* Chrome d'application, simplifié */
+  .win{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg)}
+  .winbar{display:flex;align-items:center;gap:14px;padding:8px 12px;border-bottom:2px solid var(--lsa);background:linear-gradient(#f7f5fc,#fff);font-size:12px}
+  .winbar .dot{width:10px;height:10px;border-radius:50%;background:var(--lsa)}
+  .winbar b{font-weight:600}
+  .winbar .seg{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:#fff}
+  .winbar .seg span{padding:2px 9px;color:var(--ink-2)}
+  .winbar .seg span.on{background:color-mix(in srgb,var(--lsa) 14%,#fff);color:var(--ink);font-weight:600}
+  .main{display:grid;grid-template-columns:1fr 350px;min-height:230px}
+  .scene{position:relative;padding:14px 18px;background:
+     radial-gradient(600px 200px at 20% 0%, color-mix(in srgb,var(--lsa) 6%,transparent), transparent),
+     radial-gradient(500px 200px at 80% 100%, color-mix(in srgb,var(--sam) 6%,transparent), transparent),var(--bg)}
+  .panel{border-left:3px solid var(--lsa);background:color-mix(in srgb,var(--lsa) 5%,var(--bg));padding:12px 14px}
+  .panel h4{margin:0 0 4px;font-size:15px}
+  .panel .phrase{margin:0 0 10px}
+  .panel .formula{font-family:"AHM",monospace;font-size:12px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px;overflow:auto;white-space:nowrap}
+  .panel .det{margin:10px 0 0;font-size:13px;color:var(--ink-2)}
+  .legend{border-top:1px solid var(--line);padding:8px 12px;display:flex;gap:10px;flex-wrap:wrap;font-size:12px;background:#fff}
+  .chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;background:#fff}
+  .chip i{width:9px;height:9px;border-radius:50%;background:var(--ink-2)}
+  .chip[data-k="nt"] i{background:var(--nt)} .chip[data-k="aes"] i{background:var(--aes)}
+  .chip[data-k="tgt"] i{background:var(--tgt)} .chip[data-k="svc"] i{background:var(--svc)}
+  .chip[data-k="lsakey"] i{background:var(--lsakey)} .chip[data-k="boot"] i{background:var(--boot)}
+
+  /* Timeline simplifiée (proposition A) */
+  .band{border-top:1px dashed var(--line);margin:10px 0 8px;padding-top:6px;font-size:12px;color:var(--ink-2);letter-spacing:.02em}
+  .row{position:relative;display:flex;align-items:center;gap:10px;padding:9px 0}
+  .step{font-size:13px;font-weight:600;background:#fff;border:1px solid var(--line);border-radius:999px;padding:3px 11px;white-space:nowrap}
+  .arrow{flex:1;height:1px;background:var(--ink-2);position:relative}
+  .arrow::after{content:"";position:absolute;right:-1px;top:-4px;border:4px solid transparent;border-left-color:var(--ink-2)}
+  .env{border:1.5px solid color-mix(in srgb,var(--lsa) 50%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--lsa) 8%,#fff);padding:6px 9px;font-size:12px;min-width:150px}
+  .env b{display:block;font-size:12px}
+  .env span{color:var(--ink-2)}
+  .lock{float:right;font-size:12px;color:var(--prot)}
+
+  /* Fiches (proposition B) */
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+  .card{border:1px solid var(--line);border-left:3px solid var(--lsa);border-radius:10px;padding:12px;background:color-mix(in srgb,var(--lsa) 4%,#fff)}
+  .card h5{margin:0 0 8px;font-size:14px}
+  .kv{margin:0 0 6px;font-size:12.5px}
+  .kv b{color:var(--ink-2);font-weight:600}
+  .see{margin-top:8px;font-size:12px}
+  .see a{color:var(--lsa);text-decoration:none;border-bottom:1px dotted currentColor}
+  .pip{display:inline-block;width:11px;height:11px;border:1.5px solid var(--ink-2);border-radius:2px;vertical-align:-1px}
+  .pip.full{background:var(--ink-2)} .pip.half{background:linear-gradient(90deg,var(--ink-2) 50%,transparent 50%)} .pip.dash{border-style:dashed}
+
+  /* Panneau de magasin (proposition C) */
+  .store{max-width:430px;border:1.5px solid color-mix(in srgb,var(--lsa) 50%,var(--line));border-radius:12px;background:var(--bg);padding:14px 16px}
+  .store h3{margin:0 0 2px;font-size:18px}
+  .store .zone{font-size:12px;color:color-mix(in srgb,var(--lsa) 70%,var(--ink-2))}
+  .store .zone span{color:var(--ink-2);font-weight:400}
+  .store .sub{margin:8px 0 8px}
+  .store .where{margin:0 0 10px;font-size:13px;color:var(--ink-2);white-space:pre-line}
+  .store .where b{color:var(--ink)}
+  .head{font-size:12px;color:var(--ink-2);font-weight:600;margin:10px 0 5px}
+  .holds{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+  .holds li{display:flex;gap:8px;align-items:baseline;border:1px solid transparent;border-radius:8px;background:color-mix(in srgb,var(--hold) 9%,var(--surface));padding:4px 8px;font-size:12.5px;font-weight:600}
+  .holds li i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--hold);align-self:center}
+  .holds li em{font-weight:400;font-style:normal;color:var(--ink-2)}
+  .newone{outline:2px dashed color-mix(in srgb,var(--lsa) 45%,transparent);outline-offset:2px}
+
+  /* Matrice (proposition D) */
+  table.matrix{border-collapse:collapse;width:100%;font-size:12.5px}
+  table.matrix th,table.matrix td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+  table.matrix th{background:var(--bg);font-size:12px;color:var(--ink-2)}
+  table.matrix td.c{text-align:center;white-space:nowrap}
+  .lg{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink-2);margin:10px 0 0}
+  .foot{font-size:13px;color:var(--ink-2);border-left:3px solid var(--lsa);background:#fff;border-radius:10px;padding:12px 16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Comment on lit LSASS — maquettes d'intégration</h1>
+  <p class="sub">Quatre façons de faire entrer le sujet dans l'application, dans le style existant (mêmes couleurs, mêmes cartes, mêmes pastilles).</p>
+  <p class="note">
+    Draft hors application, pour choisir avant d'implémenter. Aucune ligne de commande nulle part (§2) : les outils sont cités, le mécanisme est expliqué. Les « traces » sont des propriétés du mécanisme, pas des règles de détection (§19.6). Même si un draft montre un sélecteur de mode, les quatre propositions ne s'excluent pas : A et D se complètent bien.
+  </p>
+
+  <!-- ===================== A ===================== -->
+  <section class="prop">
+    <header>
+      <h2>A — Une situation de plus, dans le mode « LSA et LSASS »</h2>
+      <span class="where">Timeline continue, un interrupteur « Protection », phases</span>
+    </header>
+    <p class="why">Le sujet est un <b>accès</b>, pas un déchiffrement : la timeline s'y prête, avec une étape par porte (ouvrir le processus, copier ou lire, passer par le noyau, se faire écrire le dump par un signataire). L'interrupteur « Protection » (déjà présent dans le mode) coupe la chaîne à l'étape qui échoue.</p>
+    <div class="body">
+      <div class="win">
+        <div class="winbar"><span class="dot"></span><b>Secrets Windows</b> <span class="seg"><span>SAM</span><span class="on">LSA et LSASS</span><span>DPAPI</span><span>NTDS.dit</span></span> <span class="seg"><span class="on">Lire la mémoire</span></span></div>
+        <div class="main">
+          <div class="scene">
+            <div class="band">LECTURE DE LA MÉMOIRE · ouvrir le processus</div>
+            <div class="row"><span class="step">L'ACL de LSASS et le droit de débogage</span></div>
+            <div class="row"><span class="step">Ouvrir le processus</span><span class="arrow"></span><span class="env" style="--hold:var(--machine)"><i class="lock" style="font-style:normal">🔒</i><b>handle</b><span>PROCESS_VM_READ</span></span></div>
+            <div class="band">LECTURE DE LA MÉMOIRE · copier, ou lire sur place</div>
+            <div class="row"><span class="step">Écrire un minidump</span><span class="arrow"></span><span class="env" style="--hold:var(--lsa)"><b>lsass.dmp</b><span>MiniDumpWriteDump</span></span></div>
+            <div class="row"><span class="step">Lire les structures</span><span class="arrow"></span><span class="env" style="--hold:var(--ntds)"><b>aucun fichier</b><span>parcours en mémoire</span></span></div>
+            <div class="band">LECTURE DE LA MÉMOIRE · ce qui ferme, et ce qui ne ferme pas</div>
+            <div class="row"><span class="step">Passer par le noyau</span><span class="arrow"></span><span class="env" style="--hold:var(--prot)"><b>pilote signé</b><span>retire la protection</span></span></div>
+          </div>
+          <div class="panel">
+            <h4>Écrire un minidump</h4>
+            <p class="phrase">Une API de Windows recopie l'espace mémoire de LSASS dans un fichier, sans rien comprendre à ce qu'il contient.</p>
+            <div class="formula">lsass.dmp = MiniDumpWriteDump(lsass, Full)</div>
+            <p class="det">C'est la voie des outils déjà présents ou signés : le Gestionnaire des tâches, ProcDump, et l'export interne de comsvcs.dll. Le fichier se lit après coup, hors ligne, l'ouverture du handle est donc la seule chose qu'un contrôle peut voir.</p>
+          </div>
+        </div>
+        <div class="legend">
+          <span class="chip" data-k="nt"><i></i>NT hash</span>
+          <span class="chip" data-k="aes"><i></i>Clés Kerberos</span>
+          <span class="chip" data-k="tgt"><i></i>TGT</span>
+          <span class="chip" data-k="svc"><i></i>TGS</span>
+          <span class="chip" data-k="lsakey"><i></i>Clé LSA</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== B ===================== -->
+  <section class="prop">
+    <header>
+      <h2>B — Une vue en fiches, « Lire la mémoire »</h2>
+      <span class="where">Un cinquième mode de l'endpoint, rendu par le moteur des fiches (§19)</span>
+    </header>
+    <p class="why">Quand on compare <b>plusieurs méthodes</b>, la fiche est le bon format : ce n'est pas un enchaînement, c'est une mise en regard. Le moteur des fiches existe déjà (mode « Protections »), il suffit de changer les quatre intitulés de chaque fiche.</p>
+    <div class="body">
+      <div class="cards">
+        <div class="card">
+          <h5>Minidump par l'API</h5>
+          <p class="kv"><b>Demande :</b> un handle sur LSASS (admin ou SYSTEM, droit de débogage)</p>
+          <p class="kv"><b>Produit :</b> un fichier <code>.dmp</code>, lu hors ligne</p>
+          <p class="kv"><b>Bloquée par :</b> RunAsPPL</p>
+          <p class="kv"><b>Laisse :</b> un fichier écrit, l'ouverture du handle</p>
+          <p class="see"><a>Voir la situation →</a></p>
+        </div>
+        <div class="card">
+          <h5>Lecture directe des structures</h5>
+          <p class="kv"><b>Demande :</b> le droit de débogage, rien de plus</p>
+          <p class="kv"><b>Produit :</b> les secrets, sans rien écrire</p>
+          <p class="kv"><b>Bloquée par :</b> RunAsPPL</p>
+          <p class="kv"><b>Laisse :</b> rien sur le disque</p>
+          <p class="see"><a>Voir la situation →</a></p>
+        </div>
+        <div class="card">
+          <h5>Pilote noyau</h5>
+          <p class="kv"><b>Demande :</b> charger un pilote signé</p>
+          <p class="kv"><b>Produit :</b> la mémoire du noyau, protection retirée</p>
+          <p class="kv"><b>Bloquée par :</b> HVCI, pas par RunAsPPL</p>
+          <p class="kv"><b>Laisse :</b> un pilote chargé</p>
+          <p class="see"><a>Voir la situation →</a></p>
+        </div>
+        <div class="card">
+          <h5>Un processus signé écrit le dump</h5>
+          <p class="kv"><b>Demande :</b> les droits d'administration</p>
+          <p class="kv"><b>Produit :</b> un dump écrit par un processus Microsoft</p>
+          <p class="kv"><b>Bloquée par :</b> rien de spécifique</p>
+          <p class="kv"><b>Laisse :</b> un dump, mais signé par un autre</p>
+          <p class="see"><a>Voir la situation →</a></p>
+        </div>
+        <div class="card">
+          <h5>À distance</h5>
+          <p class="kv"><b>Demande :</b> un compte administrateur distant</p>
+          <p class="kv"><b>Produit :</b> un dump écrit là-bas, rapatrié</p>
+          <p class="kv"><b>Bloquée par :</b> RunAsPPL</p>
+          <p class="kv"><b>Laisse :</b> un service ou une tâche sur la cible</p>
+          <p class="see"><a>Voir la situation →</a></p>
+        </div>
+        <div class="card">
+          <h5>Par le mécanisme de crash</h5>
+          <p class="kv"><b>Demande :</b> une clé de registre</p>
+          <p class="kv"><b>Produit :</b> un dump écrit par le service de rapport d'erreurs</p>
+          <p class="kv"><b>Bloquée par :</b> RunAsPPL</p>
+          <p class="kv"><b>Laisse :</b> la clé de registre, le dossier de dumps</p>
+          <p class="see"><a>Voir la situation →</a></p>
+        </div>
+      </div>
+      <p class="det" style="font-size:13px;color:var(--ink-2);margin-top:12px">
+        <b>Credential Guard ne figure dans aucune fiche</b>, et c'est voulu : il ne bloque aucune de ces méthodes. Il retire les secrets de session de LSASS (ils partent dans le processus isolé par l'hyperviseur), donc le dump réussit et ne contient plus l'essentiel. Les secrets de la machine, eux, restent sur le disque.
+      </p>
+    </div>
+  </section>
+
+  <!-- ===================== C ===================== -->
+  <section class="prop">
+    <header>
+      <h2>C — Enrichir le panneau du magasin, sur la carte 3D</h2>
+      <span class="where">Un troisième groupe dans l'entrée « LSA et LSASS »</span>
+    </header>
+    <p class="why">L'entrée d'un magasin est déjà le sommaire de ce qu'il contient. On y ajoute « Comment on le lit » : la porte d'entrée du sujet, sans écrire une situation. Chaque ligne ouvre la fiche ou la situation.</p>
+    <div class="body">
+      <div class="store">
+        <p class="zone">Sur la machine <span>· ce qu'un poste garde pour lui-même, avec ou sans réseau</span></p>
+        <h3>LSA et LSASS</h3>
+        <p class="sub">Les secrets que Windows garde pour lui-même, et ceux des sessions ouvertes.</p>
+        <p class="where"><b>Emplacement :</b> au repos, ruche SECURITY, sous
+C:\Windows\System32\config\SECURITY
+En session, mémoire du processus LSASS.</p>
+        <p class="head">Ce que les secrets LSA au repos contiennent</p>
+        <ul class="holds">
+          <li style="--hold:var(--machine)"><i></i>Machine Account Password ($MACHINE.ACC)</li>
+          <li style="--hold:var(--dpapi)"><i></i>DPAPI_SYSTEM</li>
+        </ul>
+        <p class="head">Ce que le processus LSASS contient</p>
+        <ul class="holds">
+          <li style="--hold:var(--nt)"><i></i>NT hash des comptes connectés</li>
+          <li style="--hold:var(--tgt)"><i></i>TGT des sessions ouvertes</li>
+        </ul>
+        <p class="head">Comment on le lit</p>
+        <ul class="holds newone">
+          <li style="--hold:var(--lsa)"><i></i>Minidump <em>· un fichier écrit, lu hors ligne</em></li>
+          <li style="--hold:var(--lsa)"><i></i>Lecture directe <em>· rien sur le disque</em></li>
+          <li style="--hold:var(--lsa)"><i></i>Pilote noyau <em>· passe RunAsPPL</em></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== D ===================== -->
+  <section class="prop">
+    <header>
+      <h2>D — La matrice « méthode × protection », dans le mode Protections</h2>
+      <span class="where">Les fiches existantes citent déjà mimikatz, ProcDump et comsvcs.dll</span>
+    </header>
+    <p class="why">C'est la question qu'on se pose juste après avoir lu RunAsPPL : <b>est-ce que ça ferme vraiment le dump ?</b> La réponse se met en regard, comme la matrice des protections, et les lignes deviennent des méthodes au lieu de protections.</p>
+    <div class="body">
+      <table class="matrix">
+        <thead>
+          <tr><th>Méthode</th><th class="c">RunAsPPL</th><th class="c">Credential Guard</th><th class="c">HVCI / pilotes signés</th><th class="c">Ruche SECURITY (au repos)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Minidump par l'API</td><td class="c"><span class="pip full"></span></td><td class="c"><span class="pip half"></span></td><td class="c">n/a</td><td class="c"><span class="pip dash"></span></td></tr>
+          <tr><td>Lecture directe des structures</td><td class="c"><span class="pip full"></span></td><td class="c"><span class="pip half"></span></td><td class="c">n/a</td><td class="c"><span class="pip dash"></span></td></tr>
+          <tr><td>Pilote noyau</td><td class="c"><span class="pip dash"></span></td><td class="c"><span class="pip half"></span></td><td class="c"><span class="pip full"></span></td><td class="c"><span class="pip dash"></span></td></tr>
+          <tr><td>Un processus signé écrit le dump</td><td class="c"><span class="pip dash"></span></td><td class="c"><span class="pip half"></span></td><td class="c">n/a</td><td class="c"><span class="pip dash"></span></td></tr>
+          <tr><td>À distance</td><td class="c"><span class="pip full"></span></td><td class="c"><span class="pip half"></span></td><td class="c">n/a</td><td class="c"><span class="pip dash"></span></td></tr>
+          <tr><td>Par le mécanisme de crash</td><td class="c"><span class="pip full"></span></td><td class="c"><span class="pip half"></span></td><td class="c">n/a</td><td class="c"><span class="pip dash"></span></td></tr>
+        </tbody>
+      </table>
+      <div class="lg">
+        <span><span class="pip full"></span> ferme</span>
+        <span><span class="pip half"></span> ferme en partie (vide les secrets de session)</span>
+        <span><span class="pip dash"></span> ne ferme pas</span>
+      </div>
+      <p class="det" style="font-size:13px;color:var(--ink-2);margin-top:10px">
+        Lecture de la matrice : <b>RunAsPPL ferme les méthodes qui passent par un handle sur le processus</b> (minidump, lecture directe, à distance, par crash), pas celles qui passent par le noyau, ni celle où un processus signé écrit le dump à notre place. <b>Credential Guard ne bloque aucune méthode</b> : il vide le contenu de session, qui part dans le processus isolé par l'hyperviseur. Et <b>la ruche SECURITY reste ouverte dans tous les cas</b> : c'est la fiche « Secrets LSA du disque » (§19).
+      </p>
+    </div>
+  </section>
+
+  <p class="foot">
+    Ce qui reste à trancher avant d'implémenter : (1) la ou les propositions retenues ; (2) jusqu'où on nomme les outils (le projet cite déjà mimikatz, ProcDump et comsvcs.dll dans les fiches) ; (3) si l'endpoint Authentification doit recevoir un pendant, ou si le sujet reste dans « Secrets Windows ».
+  </p>
+</div>
+</body>
+</html>

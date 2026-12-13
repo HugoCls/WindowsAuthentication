@@ -719,6 +719,22 @@ input.selector:focus-visible,
   cursor: help;
 }
 
+/* Deux mises en forme de plus dans les textes (§5.6), avec le gras qui est natif : `code` pour un
+   identifiant à retrouver tel quel (valeur de registre, droit étendu, nom d'outil, chemin), en
+   monospace et sans couleur de clé (§4.1) ; et l'italique pour la nuance de lecture, que la police
+   n'a pas, donc synthétisé par le navigateur comme le fait déjà `.smap-hold-tag`. */
+code {
+  font-family: var(--font-mono);
+  font-size: 0.94em;
+  padding: 0 0.2em;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink-2) 12%, transparent);
+  overflow-wrap: anywhere;
+}
+em {
+  font-style: italic;
+}
+
 /* Cadres dédiés au survol (§5.8) : bordure et pointe de la couleur de l'élément survolé. */
 .tooltip-popover {
   position: fixed;

@@ -420,6 +420,37 @@ for (const endpoint of ENDPOINTS) {
     }
     ok(Array.isArray(matrix.readings) && matrix.readings.length > 0, `${pl} matrice : au moins une lecture commentée`);
   }
+
+  // §19/§24 : la seconde matrice (méthodes de lecture de la mémoire × protections) se valide
+  // comme la première, avec des lignes nommées par leur méthode au lieu d'une fiche liée à son
+  // ancre.
+  const methodMatrix = prot.methodMatrix;
+  if (methodMatrix) {
+    const mColIds = new Set((methodMatrix.columns || []).map((c) => c.id));
+    ok(mColIds.size === (methodMatrix.columns || []).length, `${pl} methodMatrix : identifiants de colonne uniques`);
+    for (const col of methodMatrix.columns || []) {
+      ok(typeof col.label === "string" && col.label.trim().length > 0, `${pl} methodMatrix : colonne '${col.id}' nommée`);
+    }
+    ok(typeof methodMatrix.title === "string" && methodMatrix.title.trim().length > 0, `${pl} methodMatrix : titre non vide`);
+    ok(
+      typeof methodMatrix.rowHeader === "string" && methodMatrix.rowHeader.trim().length > 0,
+      `${pl} methodMatrix : en-tête de ligne non vide`
+    );
+    ok((methodMatrix.rows || []).length >= 2, `${pl} methodMatrix : au moins deux méthodes`);
+    for (const row of methodMatrix.rows || []) {
+      ok(typeof row.method === "string" && row.method.trim().length > 0, `${pl} methodMatrix : chaque ligne nomme sa méthode`);
+      for (const [colId, cell] of Object.entries(row.cells || {})) {
+        const rl = `${pl} methodMatrix '${row.method}' / ${colId}`;
+        ok(mColIds.has(colId), `${rl} : colonne déclarée`);
+        ok(["full", "partial", "open"].includes(cell.level), `${rl} : niveau connu ('${cell.level}')`);
+        ok(typeof cell.note === "string" && cell.note.trim().length > 0, `${rl} : justification présente`);
+      }
+    }
+    ok(
+      Array.isArray(methodMatrix.readings) && methodMatrix.readings.length > 0,
+      `${pl} methodMatrix : au moins une lecture commentée`
+    );
+  }
 }
 
 for (const endpoint of ENDPOINTS) {

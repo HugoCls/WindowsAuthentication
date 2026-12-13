@@ -163,11 +163,16 @@
 }
 
 .pmatrix-title {
-  margin: 0;
+  margin: 0 0 var(--space-3);
   font-size: var(--size-zone-title);
   line-height: 1.15;
   font-weight: var(--weight-strong);
+  letter-spacing: -0.01em;
   color: var(--ink);
+  /* Même traitement que le titre d'un groupe de fiches : un filet sous le titre et une respiration
+     avant le tableau, pour qu'il s'en détache au lieu d'y être collé (retour du 13 décembre 2026). */
+  border-block-end: 1px solid color-mix(in srgb, var(--cards-ink) 40%, var(--line));
+  padding-block-end: var(--space-1);
 }
 
 .pmatrix-lead {

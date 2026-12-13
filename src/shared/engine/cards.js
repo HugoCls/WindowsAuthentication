@@ -196,7 +196,7 @@ const CARD_CHIPS = [
   { field: "note", label: "À savoir", icon: infoIcon },
 ];
 
-function buildChips(card, seen) {
+function buildChips(card) {
   const row = cardEl("div", { class: "pcard-chips" });
   for (const chip of CARD_CHIPS) {
     const value = card[chip.field];
@@ -207,7 +207,7 @@ function buildChips(card, seen) {
     // Le texte garde ses liens de documentation (§5.6) : l'info-bulle les rend comme partout.
     attachTooltip(button, () => ({
       what: `${card.name}, ${chip.label.toLowerCase()}.`,
-      crypto: resolveLinks(value, seen),
+      crypto: value,
       why: "",
     }));
     row.appendChild(button);
@@ -253,7 +253,7 @@ function buildCard(card, endpointId, seen, ctx) {
     article.appendChild(list);
   }
 
-  const chips = buildChips(card, seen);
+  const chips = buildChips(card);
   if (chips) article.appendChild(chips);
 
   if ((card.see || []).length) {
@@ -285,37 +285,45 @@ function buildLevelLegend(levels) {
 // par une seule ligne. Elle vient en fin de page (demande du 11 décembre 2026), donc comme un
 // récapitulatif de fiches déjà lues et non comme un sommaire à déchiffrer d'avance. Rendue en
 // vrai tableau, pour que la lecture au lecteur d'écran suive les en-têtes de ligne et de colonne.
-function buildMatrix(data, cardsById) {
+//
+// Deux matrices l'emploient : celle des protections (lignes = fiches liées à leur ancre, colonnes
+// = magasins, une jauge par colonne) et celle des méthodes de lecture (§24, lignes = méthodes,
+// colonnes = protections). Trois champs suffisent à la seconde : `title`, `rowHeader`, et
+// `gauges: false` (une jauge y compterait des méthodes fermées, ce que le « ferme en partie » de
+// Credential Guard fausserait, puisqu'il ne bloque aucune méthode et vide leur contenu).
+function buildMatrix(data, cardsById, seen = new Set()) {
   const wrap = cardEl("section", { class: "pmatrix" });
-  wrap.appendChild(cardEl("h3", { class: "pmatrix-title" }, ["Qui couvre quoi"]));
+  wrap.appendChild(cardEl("h3", { class: "pmatrix-title" }, [data.title || "Qui couvre quoi"]));
   if (data.lead) wrap.appendChild(cardEl("p", { class: "pmatrix-lead" }, [data.lead]));
 
   const scroller = cardEl("div", { class: "pmatrix-scroll" });
   const table = cardEl("table", { class: "pmatrix-table" });
   const thead = cardEl("thead");
   const headRow = cardEl("tr");
-  headRow.appendChild(cardEl("th", { scope: "col" }, ["Protection"]));
+  headRow.appendChild(cardEl("th", { scope: "col" }, [data.rowHeader || "Protection"]));
   for (const col of data.columns) {
     const th = cardEl("th", { scope: "col" });
     th.appendChild(cardEl("span", { class: "pmatrix-colname" }, [col.label]));
     // Une jauge par colonne, calculée depuis les cases elles-mêmes : une colonne que presque
     // personne ne ferme se voit vide, sans qu'une phrase ait à le dire. Une couverture partielle
     // compte pour la moitié, puisque c'est exactement ce qu'annonce sa pastille.
-    let score = 0;
-    for (const row of data.rows) {
-      const level = levelOf((row.cells || {})[col.id]);
-      if (level === "full") score += 1;
-      else if (level === "partial") score += 0.5;
+    if (data.gauges !== false) {
+      let score = 0;
+      for (const row of data.rows) {
+        const level = levelOf((row.cells || {})[col.id]);
+        if (level === "full") score += 1;
+        else if (level === "partial") score += 0.5;
+      }
+      const ratio = data.rows.length ? score / data.rows.length : 0;
+      const gauge = cardEl("span", {
+        class: "pmatrix-colbar",
+        title: `${score} protection${score > 1 ? "s" : ""} sur ${data.rows.length} ferment cette colonne`,
+      });
+      const fill = cardEl("span", { class: "pmatrix-colbar-fill" });
+      fill.style.setProperty("--colbar", `${Math.round(ratio * 100)}%`);
+      gauge.appendChild(fill);
+      th.appendChild(gauge);
     }
-    const ratio = data.rows.length ? score / data.rows.length : 0;
-    const gauge = cardEl("span", {
-      class: "pmatrix-colbar",
-      title: `${score} protection${score > 1 ? "s" : ""} sur ${data.rows.length} ferment cette colonne`,
-    });
-    const fill = cardEl("span", { class: "pmatrix-colbar-fill" });
-    fill.style.setProperty("--colbar", `${Math.round(ratio * 100)}%`);
-    gauge.appendChild(fill);
-    th.appendChild(gauge);
     headRow.appendChild(th);
   }
   thead.appendChild(headRow);
@@ -323,11 +331,13 @@ function buildMatrix(data, cardsById) {
 
   const tbody = cardEl("tbody");
   for (const row of data.rows) {
-    const card = cardsById.get(row.card);
+    const card = row.card ? cardsById.get(row.card) : null;
+    const rowName = card ? card.name : row.method;
     const tr = cardEl("tr");
     const th = cardEl("th", { scope: "row" });
     if (card && card.emoji) th.appendChild(cardEl("span", { class: "pmatrix-rowemoji", "aria-hidden": "true" }, [card.emoji]));
-    th.appendChild(cardEl("a", { class: "pmatrix-rowlink", href: `#fiche-${row.card}` }, [card ? card.name : row.card]));
+    if (card) th.appendChild(cardEl("a", { class: "pmatrix-rowlink", href: `#fiche-${row.card}` }, [rowName]));
+    else th.appendChild(cardEl("span", { class: "pmatrix-rowlabel" }, [rowName]));
     tr.appendChild(th);
     for (const col of data.columns) {
       const cell = (row.cells || {})[col.id];
@@ -336,10 +346,14 @@ function buildMatrix(data, cardsById) {
       // Le dessin seul ne dit rien à un lecteur d'écran, ni à qui ne connaît pas la légende : le
       // libellé l'accompagne toujours, en texte masqué visuellement (§4.1).
       td.appendChild(levelPip(level));
-      td.appendChild(cardEl("span", { class: "psr" }, [`${MATRIX_LEVELS[level].label}${cell && cell.note ? ` : ${cell.note}` : ""}`]));
+      const sr = cardEl("span", { class: "psr" });
+      // Le texte masqué passe par resolveLinks comme le reste : sans cela, un lecteur d'écran
+      // lirait la syntaxe brute (`**`, `*`, backticks) de la justification.
+      sr.innerHTML = resolveLinks(`${MATRIX_LEVELS[level].label}${cell && cell.note ? ` : ${cell.note}` : ""}`, seen);
+      td.appendChild(sr);
       if (cell && cell.note) {
         attachTooltip(td, () => ({
-          what: `${card ? card.name : row.card} et ${col.label} : ${MATRIX_LEVELS[level].label}.`,
+          what: `${rowName} et ${col.label} : ${MATRIX_LEVELS[level].label}.`,
           crypto: cell.note,
           why: "",
         }));
@@ -355,7 +369,13 @@ function buildMatrix(data, cardsById) {
 
   if ((data.readings || []).length) {
     const list = cardEl("ul", { class: "pmatrix-readings" });
-    for (const reading of data.readings) list.appendChild(cardEl("li", {}, [reading]));
+    // Les lectures passent par resolveLinks comme le reste des textes : aucun lien aujourd'hui,
+    // mais le gras `**…**` y est possible, et tout le reste est échappé (§5.6).
+    for (const reading of data.readings) {
+      const li = cardEl("li", {});
+      li.innerHTML = resolveLinks(reading, seen);
+      list.appendChild(li);
+    }
     wrap.appendChild(list);
   }
   return wrap;
@@ -403,7 +423,10 @@ export function renderCards(container, data, opts = {}) {
     pane.appendChild(section);
   }
 
-  if (data.matrix) pane.appendChild(buildMatrix(data.matrix, cardsById));
+  if (data.matrix) pane.appendChild(buildMatrix(data.matrix, cardsById, seen));
+  // Seconde matrice (§24) : les méthodes de lecture de la mémoire, mises en regard des mêmes
+  // protections. Même rendu, moins de champs (en-tête « Méthode », pas de jauge).
+  if (data.methodMatrix) pane.appendChild(buildMatrix(data.methodMatrix, cardsById, seen));
 
   container.appendChild(pane);
 

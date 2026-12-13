@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Proposition 1 - Command Center & Flow Matrix</title>
+  <style>
+    :root {
+      --bg: #111418;
+      --surface: #1B2028;
+      --surface-card: #222934;
+      --ink: #E6E9ED;
+      --ink-muted: #9BA4AF;
+      --line: #2E3846;
+      --accent-mem: #5FA8FF;
+      --accent-id: #7EE2A0;
+      --accent-disk: #F0885A;
+      --pass: #3FB950;
+      --partial: #D29922;
+      --fail: #F85149;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      line-height: 1.4;
+    }
+
+    .container {
+      width: 1232px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* Top HUD */
+    .hud-header {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 20px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .hud-title {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .hud-title h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+    .hud-sub {
+      color: var(--ink-muted);
+      font-size: 13px;
+    }
+    .hud-stats {
+      display: flex;
+      gap: 16px;
+    }
+    .stat-badge {
+      background: var(--surface-card);
+      border: 1px solid var(--line);
+      padding: 8px 16px;
+      border-radius: 8px;
+      text-align: center;
+    }
+    .stat-val { font-size: 18px; font-weight: 700; color: var(--accent-mem); }
+    .stat-lbl { font-size: 11px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+
+    /* Zone Section */
+    .zone-section {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .zone-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .zone-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--accent-mem);
+    }
+    .zone-desc { font-size: 13px; color: var(--ink-muted); }
+
+    /* Cards Grid */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .proto-card {
+      background: var(--surface-card);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .proto-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+    .proto-name { font-size: 16px; font-weight: 700; color: #fff; }
+    .proto-tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: rgba(95, 168, 255, 0.15);
+      color: var(--accent-mem);
+      border: 1px solid rgba(95, 168, 255, 0.3);
+    }
+
+    /* Diagram / Visual Split */
+    .vector-diagram {
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .diagram-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+    .v-blocked {
+      color: var(--pass);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .v-open {
+      color: var(--fail);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .key-pill {
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(255,255,255,0.08);
+      color: #86C5F5;
+    }
+
+    .gauge-bar {
+      height: 6px;
+      background: #2E3846;
+      border-radius: 3px;
+      overflow: hidden;
+      display: flex;
+    }
+    .gauge-pass { background: var(--pass); }
+    .gauge-fail { background: var(--fail); }
+
+    /* Visual Matrix */
+    .matrix-section {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .matrix-head {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .matrix-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .matrix-table th, .matrix-table td {
+      padding: 12px 14px;
+      text-align: center;
+      border-bottom: 1px solid var(--line);
+    }
+    .matrix-table th {
+      background: var(--surface-card);
+      color: var(--ink-muted);
+      font-weight: 600;
+      font-size: 12px;
+      text-transform: uppercase;
+    }
+    .matrix-table td:first-child, .matrix-table th:first-child {
+      text-align: left;
+      font-weight: 600;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .st-pass { background: rgba(63, 185, 80, 0.15); color: var(--pass); border: 1px solid rgba(63, 185, 80, 0.3); }
+    .st-part { background: rgba(210, 153, 34, 0.15); color: var(--partial); border: 1px solid rgba(210, 153, 34, 0.3); }
+    .st-none { color: #57606A; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <!-- Top Header / HUD -->
+  <header class="hud-header">
+    <div class="hud-title">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#5FA8FF" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      <div>
+        <h1>Protections Windows</h1>
+        <div class="hud-sub">Secrets Windows : Analyse des périmètres de sécurité</div>
+      </div>
+    </div>
+    <div class="hud-stats">
+      <div class="stat-badge">
+        <div class="stat-val">9</div>
+        <div class="stat-lbl">MÉCANISMES</div>
+      </div>
+      <div class="stat-badge">
+        <div class="stat-val">3</div>
+        <div class="stat-lbl">ZONES DE CHOC</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Zone Mémoire -->
+  <section class="zone-section">
+    <div class="zone-head">
+      <div class="zone-title">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+        <span>Mémoire</span>
+      </div>
+      <div class="zone-desc">Isolation et protection du processus LSASS et des secrets en session</div>
+    </div>
+
+    <div class="cards-grid">
+      <!-- Card 1 -->
+      <div class="proto-card">
+        <div class="proto-card-head">
+          <div class="proto-name">RunAsPPL</div>
+          <span class="proto-tag">LSASS Protégé</span>
+        </div>
+        <div style="font-size: 12px; color: var(--ink-muted);">Empêche les processus non protégés de lire la mémoire utilisateur de LSASS.</div>
+        
+        <div class="gauge-bar">
+          <div class="gauge-pass" style="width: 50%;"></div>
+          <div class="gauge-fail" style="width: 50%;"></div>
+        </div>
+
+        <div class="vector-diagram">
+          <div class="diagram-row">
+            <span class="v-blocked"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg> Mimikatz / Procdump</span>
+            <span class="key-pill">NT_alice</span>
+          </div>
+          <div class="diagram-row">
+            <span class="v-blocked"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg> Dump comsvcs.dll</span>
+            <span class="key-pill">NT_alice</span>
+          </div>
+          <div class="diagram-row" style="margin-top: 4px; padding-top: 4px; border-top: 1px stroke var(--line);">
+            <span class="v-open"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg> Pilote noyau signé</span>
+            <span class="key-pill">K_LSA</span>
+          </div>
+          <div class="diagram-row">
+            <span class="v-open"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg> Ruches SAM/SECURITY (Disque)</span>
+            <span class="key-pill">bootkey</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 2 -->
+      <div class="proto-card">
+        <div class="proto-card-head">
+          <div class="proto-name">Credential Guard</div>
+          <span class="proto-tag">Isolation VBS</span>
+        </div>
+        <div style="font-size: 12px; color: var(--ink-muted);">Déplace les secrets d'authentification hors de LSASS vers un conteneur hyperviseur.</div>
+
+        <div class="gauge-bar">
+          <div class="gauge-pass" style="width: 65%;"></div>
+          <div class="gauge-fail" style="width: 35%;"></div>
+        </div>
+
+        <div class="vector-diagram">
+          <div class="diagram-row">
+            <span class="v-blocked"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg> Extraction NT Hash en mémoire</span>
+            <span class="key-pill">NT_alice</span>
+          </div>
+          <div class="diagram-row">
+            <span class="v-blocked"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg> Clés Kerberos de session</span>
+            <span class="key-pill">K_alice</span>
+          </div>
+          <div class="diagram-row" style="margin-top: 4px; padding-top: 4px; border-top: 1px stroke var(--line);">
+            <span class="v-open"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg> Secrets LSA au repos</span>
+            <span class="key-pill">K_LSA</span>
+          </div>
+          <div class="diagram-row">
+            <span class="v-open"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg> Cache de domaine (DCC2)</span>
+            <span class="key-pill">DCC2</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 3 -->
+      <div class="proto-card">
+        <div class="proto-card-head">
+          <div class="proto-name">Règle ASR LSASS</div>
+          <span class="proto-tag">Filtre Defender</span>
+        </div>
+        <div style="font-size: 12px; color: var(--ink-muted);">Blocage comportemental des ouvertures de handles mémoire vers LSASS.</div>
+
+        <div class="gauge-bar">
+          <div class="gauge-pass" style="width: 40%;"></div>
+          <div class="gauge-fail" style="width: 60%;"></div>
+        </div>
+
+        <div class="vector-diagram">
+          <div class="diagram-row">
+            <span class="v-blocked"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg> Outils usuels (Mimikatz, Procdump)</span>
+            <span class="key-pill">NT_alice</span>
+          </div>
+          <div class="diagram-row" style="margin-top: 4px; padding-top: 4px; border-top: 1px stroke var(--line);">
+            <span class="v-open"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg> Infiltration structurelle</span>
+            <span class="key-pill">NT_alice</span>
+          </div>
+          <div class="diagram-row">
+            <span class="v-open"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg> Secrets hors mémoire</span>
+            <span class="key-pill">K_LSA</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Graphic Matrix Section -->
+  <section class="matrix-section">
+    <div class="matrix-head">
+      <span>Matrice de Couverture Globale</span>
+      <div style="display: flex; gap: 12px; font-size: 12px; font-weight: normal;">
+        <span style="color: var(--pass);">● Fermé</span>
+        <span style="color: var(--partial);">● Partiel</span>
+        <span style="color: #57606A;">○ Non couvert</span>
+      </div>
+    </div>
+
+    <table class="matrix-table">
+      <thead>
+        <tr>
+          <th>Mécanisme</th>
+          <th>Mémoire LSASS</th>
+          <th>SAM</th>
+          <th>Secrets LSA</th>
+          <th>Cache Domaine</th>
+          <th>DPAPI</th>
+          <th>NTDS.dit</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>RunAsPPL</td>
+          <td><span class="status-pill st-pass">Fermé</span></td>
+          <td><span class="status-pill st-none">—</span></td>
+          <td><span class="status-pill st-none">—</span></td>
+          <td><span class="status-pill st-none">—</span></td>
+          <td><span class="status-pill st-none">—</span></td>
+          <td><span class="status-pill st-none">—</span></td>
+        </tr>
+        <tr>
+          <td>Credential Guard</td>
+          <td><span class="status-pill st-pass">Fermé</span></td>
+          <td><span class="status-pill st-none">—</span></td>
+          <td><span class="status-pill st-none">—</span></td>
+          <td><span class="status-pill st-none">—</span></td>
+          <td><span class="status-pill st-none">—</span></td>
+          <td><span class="status-pill st-none">—</span></td>
+        </tr>
+        <tr>
+          <td>Protected Users</td>
+          <td><span class="status-pill st-none">—</span></td>
+          <td><span class="status-pill st-none">—</span></td>
+          <td><span class="status-pill st-none">—</span></td>
+          <td><span class="status-pill st-pass">Fermé</span></td>
+          <td><span class="status-pill st-none">—</span></td>
+          <td><span class="status-pill st-none">—</span></td>
+        </tr>
+        <tr>
+          <td>BitLocker (à froid)</td>
+          <td><span class="status-pill st-none">—</span></td>
+          <td><span class="status-pill st-pass">Fermé</span></td>
+          <td><span class="status-pill st-pass">Fermé</span></td>
+          <td><span class="status-pill st-pass">Fermé</span></td>
+          <td><span class="status-pill st-pass">Fermé</span></td>
+          <td><span class="status-pill st-pass">Fermé</span></td>
+        </tr>
+        <tr>
+          <td>Droits de réplication</td>
+          <td><span class="status-pill st-none">—</span></td>
+          <td><span class="status-pill st-none">—</span></td>
+          <td><span class="status-pill st-none">—</span></td>
+          <td><span class="status-pill st-none">—</span></td>
+          <td><span class="status-pill st-none">—</span></td>
+          <td><span class="status-pill st-pass">Fermé</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</div>
+
+</body>
+</html>

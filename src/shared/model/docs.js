@@ -265,33 +265,46 @@ export const DOCS = {
 
 const LINK_RE = /\[\[([a-z0-9_]+)\|([^\]]+)\]\]/g;
 
-// Résout `[[id|texte]]` en HTML. `seen` est un Set partagé par panneau (§5.6) : la première
-// occurrence d'un id dans ce Set devient un lien, les suivantes restent du texte simple.
+// Résout `[[id|texte]]` en HTML et met en avant les mots encadrés de `**`. `seen` est un Set
+// partagé par panneau (§5.6) : la première occurrence d'un id dans ce Set devient un lien, les
+// suivantes restent du texte simple.
 // Tout ce qui n'est pas un lien est échappé : les textes des scénarios et du registre contiennent
 // des noms de la forme `_SC_<service>` ou `%APPDATA%\...\<GUID>`, que le navigateur prenait pour
-// des balises et avalait silencieusement (défaut corrigé le 5 décembre 2026).
+// des balises et avalait silencieusement (défaut corrigé le 5 décembre 2026). Trois mises en forme
+// s'appliquent après l'échappement : `**gras**`, `` `code` `` et `*italique*` (§5.6).
+// Trois mises en forme, et trois seulement, appliquées après l'échappement : le gras, le code et
+// l'italique. L'ordre compte, le gras avant l'italique, sinon `**gras**` serait lu comme deux
+// italiques. Pas de `_italique_` : les identifiants du projet sont pleins d'underscores
+// (`_SC_<service>`, `pwd_alice`, `sk_tgs`).
+function textHtml(s) {
+  return escapeHtml(s)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*([^*]+)\*/g, "<em>$1</em>");
+}
+
 export function resolveLinks(text, seen = new Set()) {
   let out = "";
   let last = 0;
   LINK_RE.lastIndex = 0;
   let m;
   while ((m = LINK_RE.exec(text))) {
-    out += escapeHtml(text.slice(last, m.index));
+    out += textHtml(text.slice(last, m.index));
     last = m.index + m[0].length;
     const [, id, label] = m;
     const doc = DOCS[id];
     if (!doc) throw new Error(`resolveLinks: id de documentation inconnu '${id}'`);
     if (seen.has(id)) {
-      out += escapeHtml(label);
+      out += textHtml(label);
       continue;
     }
     seen.add(id);
     const href = escapeAttr(doc.url);
     out +=
       `<a class="doclink" href="${href}" target="_blank" rel="noopener noreferrer">` +
-      `${escapeHtml(label)}<sup>${doc.source}</sup></a>`;
+      `${textHtml(label)}<sup>${doc.source}</sup></a>`;
   }
-  return out + escapeHtml(text.slice(last));
+  return out + textHtml(text.slice(last));
 }
 
 function escapeHtml(s) {
