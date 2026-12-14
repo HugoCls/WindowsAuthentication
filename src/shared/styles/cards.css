@@ -542,133 +542,196 @@
   border-block-end-style: solid;
 }
 
-/* --- Le bandeau « Protections » posé sur la carte des magasins (§19.2) ---------------- */
-
-/* Le bandeau emprunte .smap-item pour le survol, le focus et les événements de panneau, mais il
-   n'est pas un objet posé en pourcentages : il faut donc défaire ce que cette classe fait pour
-   un objet, à commencer par le transform de centrage, qui le décalait de la moitié de sa taille
-   vers la gauche et vers le haut (défaut signalé le 11 décembre 2026, « le widget apparaît mal »).
-   Les sélecteurs portent les deux classes, pour gagner quel que soit l'ordre des feuilles. */
+/* --- La couche « Protections » : un bouclier 3D posé en avant-plan (§26) --------------
+   Refonte du 14 décembre 2026. Les protections ne sont pas un magasin (§19.2), donc pas une
+   forme de magasin : un bouclier translucide flotte devant la scène, en bas au centre, et sa
+   face porte la grille de couverture. Translucide = une couche sur la scène, pas un cinquième
+   objet ; les barres presque vides = « ça ne ferme pas tout », le message du mode. Un seul clic
+   ouvre les fiches, plus de panneau de survol. Le volume vient de CSS 3D pur (§17.3), le
+   balancement est sur la plaque intérieure et la montée au survol sur l'enveloppe extérieure,
+   pour qu'ils ne se battent pas (même raison que .smap-lift des objets). */
 .smap-item.smap-overlay {
   position: absolute;
-  inset-inline: 4%;
-  bottom: 3%;
-  z-index: 3;
-  transform: none;
-}
-
-/* Son panneau s'ouvre AU-DESSUS et centré, pas sur le côté : le bandeau fait toute la largeur de
-   la scène, il n'y a donc aucun côté libre. */
-.smap-item.smap-overlay .smap-panel {
-  top: auto;
-  bottom: calc(100% + 14px);
   left: 50%;
-  right: auto;
-  transform: translateX(-50%) translateY(8px);
-}
-
-.smap-item.smap-overlay:hover .smap-panel,
-.smap-item.smap-overlay.open .smap-panel,
-.smap-item.smap-overlay.sticky .smap-panel {
+  bottom: 4%;
   transform: translateX(-50%);
-}
-
-/* La passerelle invisible entre l'objet et son panneau (§17.2) couvre ici toute la largeur du
-   panneau, puisque celui-ci est posé juste au-dessus du bandeau. */
-.smap-item.smap-overlay .smap-panel::before {
-  top: auto;
-  bottom: -18px;
-  left: 0;
-  right: 0;
-  width: auto;
-  height: 18px;
+  z-index: 3;
+  pointer-events: auto;
 }
 
 .smap-overlay-open {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--space-3);
-  width: 100%;
-  padding: var(--space-3);
-  box-sizing: border-box;
-  border: 1px solid color-mix(in srgb, var(--store-accent) 45%, var(--line));
-  border-radius: var(--radius);
-  /* Translucide : on voit les objets derrière, ce qui dit « je suis une couche », pas un lieu. */
-  background: color-mix(in srgb, var(--store-accent) 12%, color-mix(in srgb, var(--bg) 82%, transparent));
-  backdrop-filter: blur(2px);
+  gap: 8px;
+  padding: 2px;
+  border: none;
+  background: transparent;
   color: var(--ink);
-  text-align: start;
-  cursor: pointer;
   font: inherit;
+  cursor: pointer;
 }
-
-.smap-overlay-open:hover,
 .smap-overlay-open:focus-visible {
-  border-color: var(--store-accent);
-  background: color-mix(in srgb, var(--store-accent) 18%, color-mix(in srgb, var(--bg) 82%, transparent));
+  outline: 2px solid var(--store-accent);
+  outline-offset: 6px;
+  border-radius: 12px;
 }
 
-.smap-overlay-icon {
-  display: inline-flex;
-  color: var(--store-accent);
-  flex: 0 0 auto;
+.pshield-stage {
+  display: block;
+  perspective: 760px;
+  perspective-origin: 50% 42%;
+  /* La silhouette de bouclier, définie une fois et partagée par la plaque, son épaisseur et son
+     reflet : haut aux angles biseautés, flancs droits, puis courbe vers la pointe. */
+  --shield-clip: polygon(0% 12%, 12% 0%, 88% 0%, 100% 12%, 100% 40%, 86% 66%, 50% 100%, 14% 66%, 0% 40%);
 }
 
-.smap-overlay-emoji {
-  font-size: 26px;
-  line-height: 1;
+/* Enveloppe : porte la montée au survol, jamais le balancement. */
+.pshield {
+  display: block;
+  width: 184px;
+  height: 182px;
+  transform-style: preserve-3d;
+  transition: transform 0.22s ease;
+}
+.smap-overlay-open:hover .pshield,
+.smap-overlay-open:focus-visible .pshield {
+  transform: translateY(-6px) scale(1.05);
 }
 
-.smap-overlay-text {
+/* Corps : tout ce qui se balance ensemble, la plaque et les noms qui flottent devant. */
+.pshield-body {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  animation: pshield-sway 10s ease-in-out infinite alternate;
+}
+
+/* La plaque : un bouclier de verre bombé. Le relief vient de deux dégradés (un éclairage
+   diagonal, un halo haut gauche), d'ombres internes clippées à la forme (lumière en haut, ombre
+   en bas, donc un galbe), d'un reflet spéculaire en diagonale, et d'une plaque d'épaisseur en
+   retrait. Teinte de repère du mode (ambre, hors clé), translucide pour rester une couche. */
+.pshield-plate {
+  display: block;
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  clip-path: var(--shield-clip);
+  background:
+    radial-gradient(120% 95% at 30% 18%, rgba(255, 255, 255, 0.5), transparent 48%),
+    linear-gradient(150deg,
+      color-mix(in srgb, var(--store-accent) 38%, #ffffff) 0%,
+      color-mix(in srgb, var(--store-accent) 62%, #ffe08a) 44%,
+      color-mix(in srgb, var(--store-accent) 48%, #000000) 100%);
+  box-shadow:
+    inset 0 3px 2px rgba(255, 255, 255, 0.5),
+    inset 0 -14px 20px rgba(0, 0, 0, 0.26),
+    inset 0 0 0 2px color-mix(in srgb, #ffffff 36%, transparent);
+  backdrop-filter: blur(1.5px);
+  filter: drop-shadow(0 10px 12px rgba(10, 14, 20, 0.28));
+}
+/* Épaisseur : une plaque plus large en retrait de profondeur, qui déborde en liseré sombre tout
+   autour (une border ne suit pas un clip-path, l'agrandissement d'une forme clippée, si). */
+.pshield-plate::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  clip-path: var(--shield-clip);
+  background: linear-gradient(150deg,
+    color-mix(in srgb, var(--store-accent) 70%, #000000),
+    color-mix(in srgb, var(--store-accent) 55%, #000000));
+  transform: translateZ(-16px);
+  z-index: -1;
+}
+/* Reflet spéculaire : une traînée de lumière en diagonale, en fondu d'écran. */
+.pshield-plate::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: var(--shield-clip);
+  background: linear-gradient(118deg,
+    transparent 22%,
+    rgba(255, 255, 255, 0.55) 38%,
+    rgba(255, 255, 255, 0.08) 45%,
+    transparent 52%);
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+/* Les noms de protection qui flottent devant le verre, chacun à sa profondeur (parallaxe au
+   balancement), repris du style des étiquettes du coffre en verre (.s3-float, §17.1). Le plus
+   en avant est au centre et ressort le plus. */
+.pshield-float {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  white-space: nowrap;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #fff;
+  background: color-mix(in srgb, #000 42%, var(--store-accent));
+  border: 1px solid color-mix(in srgb, #fff 40%, var(--store-accent));
+  box-shadow: 0 2px 6px rgba(10, 14, 20, 0.35);
+}
+.pshield-float--0 {
+  transform: translate(-50%, -50%) translate3d(0, -42px, 30px);
+}
+.pshield-float--1 {
+  transform: translate(-50%, -50%) translate3d(0, 0, 50px);
+}
+.pshield-float--2 {
+  transform: translate(-50%, -50%) translate3d(0, 42px, 30px);
+}
+
+.pshield-label {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+  align-items: center;
+  gap: 1px;
 }
-
-.smap-overlay-name {
+.pshield-name {
   font-size: var(--size-title);
   font-weight: var(--weight-strong);
+  color: var(--ink);
 }
-
-.smap-overlay-tagline {
-  font-size: var(--size-note);
-  color: var(--ink-2);
-}
-
-.smap-overlay-go {
-  margin-inline-start: auto;
-  flex: 0 0 auto;
+.pshield-go {
   font-size: var(--size-note);
   color: var(--store-accent);
 }
 
-/* Écran étroit : la carte des magasins devient une liste qui défile (§17.4), le bandeau suit le
-   flux au lieu de rester ancré en bas. */
-/* Écran étroit : la carte devient une liste qui défile (§17.4), et le bandeau suit le flux au
-   lieu de rester ancré. La liste est en flex avec retour à la ligne : une base de 100 % le met
-   seul sur sa ligne, en dernier. */
+@keyframes pshield-sway {
+  from {
+    transform: rotateX(7deg) rotateY(-16deg);
+  }
+  to {
+    transform: rotateX(7deg) rotateY(10deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pshield-body {
+    animation: none;
+    transform: rotateX(7deg) rotateY(-8deg);
+  }
+}
+
+/* Écran étroit : la carte devient une liste qui défile (§17.4), le bouclier suit le flux et se
+   centre au lieu de rester ancré en bas. */
 @media (max-width: 1080px), (max-height: 620px) {
   .smap-item.smap-overlay {
     position: relative;
-    inset: auto;
+    left: auto;
+    bottom: auto;
+    transform: none;
     flex: 1 0 100%;
     order: 1;
-    margin-block-start: var(--space-3);
-  }
-  /* En mode liste, le panneau des objets passe dessous : le bandeau fait de même, par héritage
-     des règles de .smap-item, il n'y a donc rien à redéfinir ici que le recentrage. */
-  .smap-item.smap-overlay .smap-panel {
-    top: calc(100% + 12px);
-    bottom: auto;
-    left: 50%;
-    margin-left: -210px;
-    transform: none;
-  }
-  .smap-item.smap-overlay:hover .smap-panel,
-  .smap-item.smap-overlay.open .smap-panel,
-  .smap-item.smap-overlay.sticky .smap-panel {
-    transform: none;
+    margin-block-start: var(--space-4);
+    display: flex;
+    justify-content: center;
   }
 }
 

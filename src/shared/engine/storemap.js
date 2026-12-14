@@ -18,7 +18,6 @@
 // §4.1 réserve la teinte aux clés, et c'est la même règle que les planètes de l'accueil (§16.3).
 import { KEY_REGISTRY } from "../model/keys.js";
 import { svgEl, SVG_NS } from "./svg.js";
-import { shieldIcon } from "./icons.js";
 import { resolveLinks } from "../model/docs.js";
 import { keyColor } from "./scene.js";
 import { attachTooltip, COARSE_POINTER } from "./tooltip.js";
@@ -587,65 +586,45 @@ function buildSceneBackdrop(map, opts) {
 // Le bandeau « Protections » (§19.2) : même comportement de survol et de focus que les objets,
 // mais ni forme 3D, ni place, ni routes. Son panneau dit ce que la couche recouvre, là où celui
 // d'un magasin dit ce qu'il contient.
-function buildOverlayItem(store, map, opts, seen) {
+// La couche « Protections » (§19.2, refondue en bouclier 3D le 14 décembre 2026, §26). Ce n'est
+// pas un magasin : on ne lui donne donc pas une forme de magasin, mais un bouclier translucide
+// posé en avant-plan, dont la face porte la grille de couverture. Translucide = une couche sur la
+// scène et pas un cinquième objet ; les colonnes presque vides = « ça ne ferme pas tout », le
+// message du mode. Un seul clic ouvre les fiches : plus de panneau de survol (sa description ne
+// servait à rien, retour du 14 décembre 2026).
+function buildOverlayItem(store, map, opts) {
   const item = smapEl("div", { class: "smap-item smap-overlay" });
   item.dataset.mode = store.mode;
   item.style.setProperty("--store-accent", opts.accentFor(store.mode));
 
   const open = smapEl("button", { class: "smap-overlay-open", type: "button" });
-  // Pictogramme Unicode comme les titres du mode (§19.1), avec repli sur l'icône SVG du bouclier
-  // si les données n'en déclarent pas.
-  const icon = smapEl("span", { class: "smap-overlay-icon" });
-  if (store.emoji) icon.appendChild(smapEl("span", { class: "smap-overlay-emoji", "aria-hidden": "true" }, [store.emoji]));
-  else icon.appendChild(shieldIcon("currentColor", 26));
-  open.appendChild(icon);
-  const text = smapEl("span", { class: "smap-overlay-text" });
-  text.appendChild(smapEl("span", { class: "smap-overlay-name" }, [store.name]));
-  text.appendChild(smapEl("span", { class: "smap-overlay-tagline" }, [store.tagline || ""]));
-  open.appendChild(text);
-  open.appendChild(smapEl("span", { class: "smap-overlay-go", "aria-hidden": "true" }, ["→"]));
   open.setAttribute("aria-label", `${store.name} : ouvrir les fiches de protection`);
-  tapToReveal(item, open, () => opts.onOpen(store.mode, null));
+
+  // Perspective sur la scène, montée au survol sur l'enveloppe, balancement sur le corps : les
+  // deux mouvements ne se battent pas (§17.4). Le corps porte la plaque de verre taillée en
+  // bouclier et les noms de protection qui flottent devant, chacun à sa profondeur, comme les
+  // étiquettes du coffre en verre du LSA (§17.1).
+  const stage = smapEl("span", { class: "pshield-stage" });
+  const lift = smapEl("span", { class: "pshield" });
+  const body = smapEl("span", { class: "pshield-body" });
+  body.appendChild(smapEl("span", { class: "pshield-plate", "aria-hidden": "true" }));
+  (store.floats || []).slice(0, 3).forEach((label, i) => {
+    const pill = smapEl("span", { class: `pshield-float pshield-float--${i}` }, [label]);
+    body.appendChild(pill);
+  });
+  lift.appendChild(body);
+  stage.appendChild(lift);
+  open.appendChild(stage);
+
+  const label = smapEl("span", { class: "pshield-label" });
+  label.appendChild(smapEl("span", { class: "pshield-name" }, [store.name]));
+  label.appendChild(smapEl("span", { class: "pshield-go" }, ["Ouvrir les fiches →"]));
+  open.appendChild(label);
+
+  // Pas de révélation à prévoir (le bouclier est déjà le contenu) : un clic ou un appui ouvre
+  // directement les fiches, sur écran tactile comme à la souris.
+  open.addEventListener("click", () => opts.onOpen(store.mode, null));
   item.appendChild(open);
-
-  open.addEventListener("focus", () => item.classList.add("open"));
-  item.addEventListener("focusout", (e) => {
-    if (!item.contains(e.relatedTarget)) item.classList.remove("open");
-  });
-
-  const panel = smapEl("div", { class: "smap-panel" });
-  const head = smapEl("div", { class: "smap-panel-head" });
-  head.appendChild(smapEl("h2", { class: "smap-panel-title" }, [store.name]));
-  panel.appendChild(head);
-  const subtitle = smapEl("p", { class: "smap-subtitle" });
-  subtitle.innerHTML = resolveLinks(store.subtitle, seen);
-  panel.appendChild(subtitle);
-  const where = smapEl("p", { class: "smap-where" });
-  where.innerHTML = `<span class="smap-where-label">Emplacement :</span> ${resolveLinks(store.where, seen)}`;
-  panel.appendChild(where);
-
-  // « Ce que ça recouvre » prend la place de « Ce qu'il contient » : la couche ne garde rien.
-  panel.appendChild(smapEl("h3", { class: "smap-heading" }, ["Ce que ça recouvre"]));
-  const list = smapEl("ul", { class: "smap-holds" });
-  for (const id of store.covers || []) {
-    const covered = map.stores[id];
-    if (!covered) continue;
-    list.appendChild(
-      buildHoldItem({ label: covered.name, keyId: null, note: covered.subtitle }, opts.accentFor(covered.mode))
-    );
-  }
-  panel.appendChild(list);
-  item.appendChild(panel);
-
-  // Le panneau se mesure et se recale dans la scène comme celui d'un objet, et il tient quand le
-  // pointeur entre dans une ligne pour lire son info-bulle (§17.2). Pas de mise en évidence de
-  // routes en revanche : la couche recouvre les quatre magasins, allumer toutes les routes à la
-  // fois ne dirait rien.
-  item.addEventListener("mouseenter", () => fitPanel(item, panel));
-  open.addEventListener("focus", () => fitPanel(item, panel));
-  panel.addEventListener("mouseover", (e) => {
-    if (e.target.closest && e.target.closest(".smap-hold")) holdSticky(item);
-  });
   return item;
 }
 

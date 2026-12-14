@@ -91,6 +91,9 @@ export const SECRETS_MAP = {
       where:
         "nulle part en particulier : ce ne sont pas des lieux mais des réglages, sur la machine, dans l'annuaire ou sur le volume.",
       covers: ["sam", "lsa", "dpapi", "ntds"],
+      // Noms flottants sur le bouclier (§26), comme les etiquettes du coffre en verre du LSA :
+      // trois protections qui donnent le ton, pas la liste exhaustive (celle-ci est dans les fiches).
+      floats: ["RunAsPPL", "Credential Guard", "gMSA"],
     },
 
     sam: {
