@@ -122,6 +122,7 @@ const ENDPOINT_JS = {
     "endpoints/secrets/scenarios/ntds/ntds-common.js",
     "endpoints/secrets/scenarios/ntds/ntds-file.js",
     "endpoints/secrets/scenarios/ntds/ntds-dcsync.js",
+    "endpoints/secrets/scenarios/ntds/ntds-laps.js",
     "endpoints/secrets/scenarios/index.js",
     "endpoints/secrets/endpoint.js",
   ],

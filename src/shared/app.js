@@ -42,6 +42,10 @@ function modeAccent(mode = state.mode) {
 // Info-bulle du sélecteur de variante (§5.8) : ce que ce réglage change vraiment, par mode.
 // Le texte vient du descripteur d'endpoint, qui connaît ses propres modes.
 function variantHelp() {
+  // Une situation dont les variantes ne sont pas celles de son mode porte la sienne : le mode
+  // NTDS.dit oppose RC4 et AES pour ses deux voies d'accès, mais des générations de produit pour
+  // LAPS (§25). Sans ce repli, l'info-bulle aurait décrit le mauvais réglage.
+  if (scenario && scenario.variantHelp) return scenario.variantHelp;
   return (EP && EP.variantHelp && EP.variantHelp[state.mode]) || {
     what: "Variante cryptographique de cette situation.",
     crypto: "",

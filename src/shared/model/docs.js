@@ -247,6 +247,17 @@ export const DOCS = {
     url: "https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata",
     source: "MS",
   },
+  // Windows LAPS (§25). URLs à confirmer en ligne avant livraison (§11.1, §14) : elles ont été
+  // écrites hors connexion, tout le reste de docs.js a été vérifié page par page.
+  ms_laps_overview: {
+    url: "https://learn.microsoft.com/en-us/windows-server/identity/laps/laps-overview",
+    source: "MS",
+  },
+  ms_laps_concepts: {
+    url: "https://learn.microsoft.com/en-us/windows-server/identity/laps/laps-concepts",
+    source: "MS",
+  },
+
   ms_drsr: {
     url: "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-drsr/f977faaa-673e-4f66-b9bf-48c640241d47",
     source: "MS",
@@ -280,7 +291,8 @@ function textHtml(s) {
   return escapeHtml(s)
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\*([^*]+)\*/g, "<em>$1</em>");
+    .replace(/\*([^*]+)\*/g, "<em>$1</em>")
+    .replace(/\n/g, "<br>");
 }
 
 export function resolveLinks(text, seen = new Set()) {

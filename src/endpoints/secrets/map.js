@@ -319,6 +319,11 @@ export const SECRETS_MAP = {
           note: "un compte parmi les autres dans la base, mais celui dont la clé scelle tous les [[hackndo_tickets|TGT]] du domaine.",
         },
         {
+          keyId: "pwd_laps",
+          label: "msLAPS-EncryptedPassword : le mot de passe administrateur local des postes",
+          note: "écrit par chaque poste sur son propre objet d'annuaire, scellé pour un groupe ou en clair selon la génération de LAPS, et hors PEK dans les deux cas.",
+        },
+        {
           keyId: "bootkey",
           label: "Bootkey du contrôleur",
           outside: "ruche SYSTEM du DC",

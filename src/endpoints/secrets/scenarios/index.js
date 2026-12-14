@@ -8,12 +8,13 @@ import { scenarioDpapiMasterKey } from "./dpapi/master-key.js";
 import { scenarioDpapiSystemKeys } from "./dpapi/system-keys.js";
 import { scenarioNtdsFile } from "./ntds/ntds-file.js";
 import { scenarioNtdsDcsync } from "./ntds/ntds-dcsync.js";
+import { scenarioNtdsLaps } from "./ntds/ntds-laps.js";
 
 export const SECRETS_SCENARIOS = {
   sam: [scenarioSamStockageLocal],
   lsa: [scenarioLsaSecrets, scenarioLsaCacheDomaine],
   dpapi: [scenarioDpapiMasterKey, scenarioDpapiSystemKeys],
-  ntds: [scenarioNtdsFile, scenarioNtdsDcsync],
+  ntds: [scenarioNtdsFile, scenarioNtdsDcsync, scenarioNtdsLaps],
 };
 
 export const SECRETS_SCENARIO_GROUPS = {
@@ -26,7 +27,10 @@ export const SECRETS_SCENARIO_GROUPS = {
     { id: "utilisateur", label: "Côté utilisateur", hint: "du mot de passe à la donnée protégée" },
     { id: "systeme", label: "Côté machine", hint: "les données que la machine protège pour elle-même" },
   ],
-  ntds: [{ id: "aurepos", label: "Au repos", hint: "la base du domaine, et qui peut la lire" }],
+  ntds: [
+    { id: "aurepos", label: "Au repos", hint: "la base du domaine, et qui peut la lire" },
+    { id: "gere", label: "Secrets gérés", hint: "LAPS : le domaine distribue, la machine ne choisit plus" },
+  ],
 };
 
 export const SECRETS_MODE_LABELS = {

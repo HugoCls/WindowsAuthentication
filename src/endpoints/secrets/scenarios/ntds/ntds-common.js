@@ -148,7 +148,7 @@ export function ntdsStepDirectory(c, phase) {
     phrase:
       "Ce n'est pas un fichier de condensats : c'est une base qui porte l'annuaire, des objets identifiés par un DN et leurs attributs.",
     detail:
-      "Chaque compte est un objet comme un autre, repéré par son DN (Distinguished Name), et ses secrets ne sont que quelques attributs parmi des centaines : unicodePwd, ntPwdHistory, supplementalCredentials. L'objet racine du domaine, lui, porte l'attribut pekList. C'est pourquoi on parle ici d'attributs d'objets et non de décalages dans un fichier, et c'est aussi ce qui rend la [[ms_drsr|réplication]] équivalente à la lecture du fichier : elle demande les mêmes attributs des mêmes objets. LDAP lit ce même annuaire, mais ne rend jamais les attributs secrets.",
+      "Chaque compte est un objet comme un autre, repéré par son DN (Distinguished Name), et ses secrets ne sont que quelques attributs parmi des centaines : unicodePwd, ntPwdHistory, supplementalCredentials. L'objet racine du domaine, lui, porte l'attribut pekList. C'est pourquoi on parle ici d'attributs d'objets et non de décalages dans un fichier, et c'est aussi ce qui rend la [[ms_drsr|réplication]] équivalente à la lecture du fichier : elle demande les mêmes attributs des mêmes objets. LDAP lit ce même annuaire, mais ne rend jamais les attributs secrets. Attention toutefois : tous les attributs ne sont pas des attributs secrets, et un attribut ordinaire est rangé tel qu'on le donne, sans le PEK.",
     // La base sur sa propre ligne, puis ses objets en retrait et en petit : la structure se lit
     // d'un coup d'œil, et les deux DN tiennent sans déborder (retour utilisateur, 11 décembre 2026).
     formula:

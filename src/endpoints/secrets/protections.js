@@ -188,6 +188,7 @@ export const SECRETS_PROTECTIONS = {
           ],
           cost: "Les DLL et pilotes qui s'injectent dans LSASS doivent être signés Microsoft, ce qui casse certains agents tiers anciens.",
           where: "Valeur `RunAsPPL` sous `HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa`, avec un verrou UEFI possible pour empêcher de la retirer par simple écriture de registre.",
+          note: "La valeur `RunAsPPL` (ruche Lsa) :\n• `0x02` : LSASS protégé, réglage dans le registre seul, qu'on désactive en le remettant à `0` puis en redémarrant.\n• `0x01` : même protection, **verrouillée par une variable UEFI**. Remettre le registre à `0` ne suffit plus, le firmware la restaure, il faut d'abord effacer cette variable UEFI depuis un outil de configuration signé par Microsoft, amorcé avant le système, puis repasser `RunAsPPL` à `0`.",
           see: [
             { endpoint: "secrets", scenario: "secrets-lsa-repos", label: "Secrets LSA au repos" },
           ],
@@ -247,7 +248,7 @@ export const SECRETS_PROTECTIONS = {
           id: "protected-users",
           name: "Protected Users",
           emoji: "👤",
-          what: "Un groupe d'annuaire qui retire à ses membres les **protocoles et chiffrements faibles**, et **interdit la mise en cache** de leurs identifiants.",
+          what: "Un groupe LDAP qui retire à ses membres les **protocoles et chiffrements faibles**, et **interdit la mise en cache** de leurs identifiants.",
           closes: [
             { label: "**NTLM, RC4 et DES** pour ce compte", keyId: "nt_alice" },
             { label: "Mise en cache de ses identifiants sur une machine", keyId: "dcc" },
@@ -258,7 +259,7 @@ export const SECRETS_PROTECTIONS = {
             { label: "La lecture de la mémoire de LSASS, qui reste possible" },
           ],
           cost: "Compatibilité réduite, et le membre ne peut plus ouvrir de session *hors réseau* puisqu'il n'y a plus de cache. **TGT de quatre heures non renouvelable.**",
-          where: "Appartenance au groupe Protected Users du domaine, ou drapeau équivalent sur le compte.",
+          where: "Appartenance au groupe `Protected Users` du domaine. Sur un compte, c'est l'attribut `memberOf` qui le dit : il contient le DN du groupe, qu'on repère par son **RID 525** plutôt que par son nom, traduit selon la langue de l'annuaire. C'est un lien inverse : il ne montre *ni* le groupe primaire, *ni* une appartenance par imbrication.",
           note: "Décrit en détail du côté de l'endpoint Authentification, où l'on voit le KDC refuser une demande RC4 : cette fiche renvoie plutôt que de redire, pour qu'il n'y ait qu'une source par fait.",
           see: [
             { endpoint: "authentification", scenario: "kerberos-tgt-logon", label: "Ouverture de session : le TGT" },
@@ -268,7 +269,7 @@ export const SECRETS_PROTECTIONS = {
         },
         {
           id: "gmsa",
-          name: "Comptes de service gérés",
+          name: "gMSA : comptes de service gérés",
           emoji: "🔑",
           what: "Le mot de passe du compte de service n'est plus choisi ni rangé par la machine : il est **dérivé à la demande depuis l'annuaire** par les machines autorisées.",
           closes: [
@@ -288,18 +289,23 @@ export const SECRETS_PROTECTIONS = {
         },
         {
           id: "laps",
-          name: "Mots de passe locaux gérés",
+          name: "LAPS : mots de passe locaux gérés",
           emoji: "🎲",
-          what: "Le mot de passe de l'administrateur local est **tiré au hasard par machine**, et renouvelé automatiquement.",
+          what: "Le compte **Administrateur local** reçoit un mot de passe différent sur chaque poste, tiré au hasard et renouvelé automatiquement.",
           closes: [
             { label: "Le **rebond latéral** avec un condensat d'administrateur local volé", keyId: "nt_alice" },
+            { label: "Le **même** mot de passe d'administration local sur tout le parc", keyId: "pwd_laps" },
           ],
           leaves: [
             { label: "Le vol du condensat sur la machine elle-même, qui reste valable *pour cette machine*", keyId: "store_key_sam" },
+            { label: "La lecture de l'attribut par qui a le droit sur l'objet : une ACE **All extended rights** sur une unité d'organisation les rend *tous*", keyId: "pwd_laps" },
+            { label: "Le mot de passe part dans l'annuaire, et le PEK **ne le chiffre pas** : seul `msLAPS-EncryptedPassword` le scelle pour un groupe", keyId: "pek" },
           ],
-          cost: "Il faut un endroit sûr pour conserver les mots de passe, et des droits de lecture correctement restreints sur cet endroit.",
-          where: "Stratégie dédiée, le mot de passe étant conservé dans l'annuaire avec des droits de lecture explicites.",
+          cost: "Il faut poser, restreindre et **auditer** le droit de lecture sur l'attribut, puisque c'est lui qui garde le secret. Le chiffrement, lui, demande un *niveau fonctionnel de domaine* Windows Server 2016 ou supérieur.",
+          where: "Stratégie Windows LAPS, intégrée au système depuis 2023, après extension du schéma. Le mot de passe vit dans `msLAPS-EncryptedPassword` (ou `msLAPS-Password` en clair, `ms-Mcs-AdmPwd` pour l'ancien produit), sur l'objet ordinateur du poste.",
+          note: "À ne pas confondre avec le mot de passe du **compte d'ordinateur** (`$MACHINE.ACC`), que Windows tire déjà au hasard et renouvelle tous les 30 jours, *avec ou sans* LAPS. LAPS ne gère que des comptes **locaux**, celui d'administration en premier : ce sont eux, et eux seuls, qui portaient le même mot de passe sur tout le parc.",
           see: [
+            { endpoint: "secrets", scenario: "secrets-ntds-laps", label: "LAPS dans l'annuaire" },
             { endpoint: "secrets", scenario: "secrets-sam-stockage", label: "Stockage d'un compte local" },
             { endpoint: "authentification", scenario: "ntlm-smb-local", label: "Accès avec un compte local" },
           ],

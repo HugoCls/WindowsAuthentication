@@ -433,6 +433,42 @@ export const KEY_REGISTRY = {
     secret: "Dérivée de la master key de la machine et du sel du blob : une clé différente pour chaque donnée que la machine protège.",
     storage: "jamais stockée, recalculée à chaque ouverture depuis la master key de la machine et le sel écrit en clair dans le blob.",
   },
+  // Le mot de passe que LAPS pose sur le compte d'administration local (§25). Famille machine :
+  // il appartient à la machine, pas à un compte du domaine. Nuance mesurée, 5,71:1 en clair et
+  // 10,98:1 en sombre sur le fond de chaque thème (§4.2).
+  pwd_laps: {
+    name: "Mot de passe administrateur local (LAPS)",
+    family: "machine",
+    nature: "stored",
+    light: "#0F6E7D",
+    dark: "#5FDDF0",
+    size: "14 caractères",
+    latex: "\\mathit{pwd}_{\\text{LAPS}}",
+    tag: "pwd_LAPS",
+    origin: "tiré au hasard par le poste, renouvelé automatiquement",
+    fromSecret: "aléatoire (chaque poste)",
+    secret: "Personne ne le choisit : le poste le tire au hasard, donc il ne vaut que pour cette machine et le rebond latéral tombe.",
+    storage: "dans l'annuaire, attribut de l'objet ordinateur, en clair ou scellé pour un groupe ; sur le poste, comme NT hash dans la valeur V de la SAM.",
+  },
+
+  // La clé que le service de distribution de clés du domaine rend aux membres d'un groupe, et
+  // sous laquelle Windows LAPS scelle le mot de passe (DPAPI-NG). Famille DC : elle appartient
+  // au domaine, qui seul peut la redériver.
+  kds_group: {
+    name: "Clé de groupe du domaine (KDS)",
+    family: "dc",
+    nature: "symmetric",
+    light: "#8B2252",
+    dark: "#F0A8C4",
+    size: "32 o",
+    latex: "K_{\\text{groupe}}",
+    tag: "K_groupe",
+    origin: "dérivée d'une racine KDS par le contrôleur de domaine",
+    fromSecret: "dérivée (racine KDS)",
+    secret: "Le contrôleur la dérive d'une racine rangée dans l'annuaire : qui atteint cette racine la recalcule hors ligne, pour tous les groupes.",
+    storage: "nulle part en propre : elle est redérivée à la demande, la racine dont elle vient vivant dans la partition de configuration de l'annuaire.",
+  },
+
   pwd_machine: {
     name: "Mot de passe du compte machine",
     family: "machine",
